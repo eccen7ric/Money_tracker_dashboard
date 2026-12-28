@@ -11,3 +11,4 @@ backups/
 node_modules/
 venv/
 __pycache__/
+config.php
