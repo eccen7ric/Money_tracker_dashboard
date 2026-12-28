@@ -8,7 +8,7 @@ $jobs   = q('SELECT * FROM jobs ORDER BY start_date DESC')->fetchAll();
 
 // totals per month across all jobs, pocket money and expenses
 $earned = 0; $days = 0; $hours = 0; $byMonth = [];
-$blank = ['job' => 0, 'pocket' => 0, 'spent' => 0];
+$blank = ['job' => 0, 'pocket' => 0, 'other' => 0, 'spent' => 0];
 foreach ($jobs as $j) {
     foreach (months($j['id']) as $m => $r) {
         $earned += $r['amount']; $days += $r['days']; $hours += $r['hours'];
@@ -16,7 +16,7 @@ foreach ($jobs as $j) {
         $byMonth[$m]['job'] += $r['amount'];
     }
 }
-foreach (['pocket' => ['pocket_money', 'received_date'], 'spent' => ['expenses', 'expense_date']] as $key => [$table, $col]) {
+foreach (['pocket' => ['pocket_money', 'received_date'], 'spent' => ['expenses', 'expense_date'], 'other' => ['other_income', 'received_date']] as $key => [$table, $col]) {
     foreach (q("SELECT DATE_FORMAT($col, '%Y-%m') AS m, SUM(amount) AS total FROM $table GROUP BY m") as $r) {
         $byMonth[$r['m']] = $byMonth[$r['m']] ?? $blank;
         $byMonth[$r['m']][$key] = (float)$r['total'];
@@ -26,13 +26,59 @@ ksort($byMonth);
 $cats  = q('SELECT category, SUM(amount) AS total FROM expenses GROUP BY category ORDER BY total DESC')->fetchAll();
 $daily = q('SELECT expense_date AS d, SUM(amount) AS total FROM expenses GROUP BY expense_date ORDER BY d')->fetchAll();
 
-// calendar
-$month = $_GET['month'] ?? date('Y-m');
-if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) $month = date('Y-m');
-$first = strtotime("$month-01");
-$cal = [];
-$range = [$month . '-01', date('Y-m-t', $first)];
-foreach (q('SELECT work_date AS d, SUM(earnings) AS v FROM work_logs WHERE worked = 1 AND work_date BETWEEN ? AND ? GROUP BY work_date', $range) as $r) { $cal[$r['d']]['worked'] = true; $cal[$r['d']]['earned'] = $r['v']; }
+// work calendar: the last 53 weeks, one column per week, Sunday on top
+$today = new DateTime('today');
+$start = (clone $today)->modify('-' . $today->format('w') . ' days')->modify('-52 weeks');
+$work = [];
+foreach (q('SELECT work_date AS d, SUM(hours) AS hours, SUM(earnings) AS earned FROM work_logs
+            WHERE worked = 1 AND work_date BETWEEN ? AND ? GROUP BY work_date',
+           [$start->format('Y-m-d'), $today->format('Y-m-d')]) as $r) $work[$r['d']] = $r;
+$most = $work ? max(array_column($work, 'hours')) : 0;
+
+// this month compared with last month
+$now = new DateTime('today');
+$thisM = $now->format('Y-m');
+$lastStart = new DateTime('first day of last month');
+$lastM = $lastStart->format('Y-m');
+$cur = $byMonth[$thisM] ?? $blank;
+$prev = $byMonth[$lastM] ?? $blank;
+$dayNo = (int)$now->format('j');
+$spentBetween = function ($from, $to) {
+    return (float)q('SELECT COALESCE(SUM(amount),0) FROM expenses WHERE expense_date BETWEEN ? AND ?', [$from, $to])->fetchColumn();
+};
+$mtd = $spentBetween("$thisM-01", $now->format('Y-m-d'));
+// same number of days last month, so the comparison is fair
+$prevMtd = $spentBetween("$lastM-01", sprintf('%s-%02d', $lastM, min($dayNo, (int)$lastStart->format('t'))));
+$projected = $mtd / $dayNo * (int)$now->format('t');
+$net = $cur['job'] + $cur['pocket'] + $cur['other'] - $cur['spent'];
+
+// daily spending over the last 30 days (fewer if you started recently)
+$firstSpend = q('SELECT MIN(expense_date) FROM expenses')->fetchColumn();
+$span = $firstSpend ? max(1, min(30, (int)(new DateTime($firstSpend))->diff($now)->format('%r%a') + 1)) : 0;
+$avgDay = $span ? $spentBetween((clone $now)->modify('-' . ($span - 1) . ' days')->format('Y-m-d'), $now->format('Y-m-d')) / $span : 0;
+$cash = $OPENING_CASH + $pocket - $spent;
+$runway = $avgDay > 0 ? max(0, (int)floor($cash / $avgDay)) : null;
+$rate = q('SELECT SUM(earnings) / NULLIF(SUM(hours), 0) FROM work_logs WHERE worked = 1 AND earnings > 0')->fetchColumn();
+
+// average spending on each weekday, counting days with nothing spent
+$weekSum = array_fill(0, 7, 0); $weekCount = array_fill(0, 7, 0);
+if ($firstSpend) {
+    $byDate = array_column($daily, 'total', 'd');
+    for ($d = new DateTime($firstSpend); $d <= $now; $d->modify('+1 day')) {
+        $weekCount[$d->format('w')]++;
+        $weekSum[$d->format('w')] += $byDate[$d->format('Y-m-d')] ?? 0;
+    }
+}
+$weekAvg = array_map(function ($sum, $n) { return $n ? round($sum / $n, 2) : 0; }, $weekSum, $weekCount);
+
+// running total of savings (job earnings + other income)
+$running = 0; $saved = [];
+foreach ($byMonth as $r) $saved[] = $running += $r['job'] + $r['other'];
+
+$recent = q("SELECT expense_date AS d, category AS what, description AS note, -amount AS amount FROM expenses
+             UNION ALL SELECT received_date, 'Pocket money', '', amount FROM pocket_money
+             UNION ALL SELECT received_date, 'Other income', source, amount FROM other_income
+             ORDER BY d DESC LIMIT 8")->fetchAll();
 
 page_start('Dashboard');
 ?>
@@ -59,32 +105,80 @@ if (!$current): ?>
 <?php endif ?>
 </div>
 
+<div class="actions">
+  <a class="btn" href="expenses.php?add=1">+ Expense</a>
+  <a class="btn" href="log.php">+ Work log</a>
+  <a class="btn" href="pocket.php?add=1">+ Pocket money</a>
+  <a class="btn" href="savings.php?add=1">+ Other income</a>
+</div>
+
+<h2>This month</h2>
+<div class="grid">
+  <div class="card"><div class="mute">Money in minus spent</div><div class="big <?= $net < 0 ? 'out' : 'ok' ?>"><?= rs($net) ?></div><div class="mute">Jobs, pocket money and other income</div></div>
+  <div class="card"><div class="mute">Spent so far</div><div class="big"><?= rs($mtd) ?></div>
+    <div class="<?= $mtd > $prevMtd ? 'out' : 'ok' ?>"><?= $prevMtd > 0 ? ($mtd > $prevMtd ? '▲ ' : '▼ ') . round(abs($mtd - $prevMtd) / $prevMtd * 100) . '% vs same days last month' : '<span class="mute">Nothing to compare yet</span>' ?></div></div>
+  <div class="card"><div class="mute">Likely spend by month end</div><div class="big"><?= rs($projected) ?></div><div class="mute">Last month: <?= rs($prev['spent']) ?></div></div>
+  <div class="card"><div class="mute">Job earnings</div><div class="big"><?= rs($cur['job']) ?></div><div class="mute">Last month: <?= rs($prev['job']) ?></div></div>
+</div>
+
+<h2>Habits</h2>
+<div class="grid">
+  <div class="card"><div class="mute">Average spend a day</div><div class="big"><?= rs($avgDay) ?></div><div class="mute">Last <?= $span ?> <?= $span === 1 ? 'day' : 'days' ?></div></div>
+  <div class="card"><div class="mute">Days your cash will last</div><div class="big"><?= $runway === null ? '-' : $runway ?></div><div class="mute">At that daily spend</div></div>
+  <div class="card"><div class="mute">Earned per hour worked</div><div class="big"><?= rs($rate) ?></div><div class="mute">Hourly jobs</div></div>
+</div>
+
+<div class="card"><h2>Recent money activity</h2>
+<?php if (!$recent) echo '<p class="mute">Nothing recorded yet.</p>'; else { ?>
+<table><tr><th>Date</th><th>Type</th><th>Details</th><th>Amount</th></tr>
+<?php foreach ($recent as $r): ?>
+<tr><td><?= day($r['d']) ?></td><td><?= h($r['what']) ?></td><td><?= h($r['note']) ?></td>
+<td class="<?= $r['amount'] < 0 ? 'out' : 'ok' ?>"><?= ($r['amount'] < 0 ? '−' : '+') . rs(abs($r['amount'])) ?></td></tr>
+<?php endforeach ?>
+</table>
+<?php } ?>
+</div>
+
 <div class="card">
-  <h2>Calendar</h2>
-  <p><a href="?month=<?= date('Y-m', strtotime('-1 month', $first)) ?>" aria-label="Previous month">←</a> &nbsp; <b><?= date('F Y', $first) ?></b> &nbsp;
-     <a href="?month=<?= date('Y-m', strtotime('+1 month', $first)) ?>" aria-label="Next month">→</a></p>
-  <p class="mute">✓ worked · ₹ earned that day</p>
-  <table class="cal"><tr><th>Sun</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th></tr><tr>
+  <h2><?= count($work) ?> <?= count($work) === 1 ? 'day' : 'days' ?> worked in the last year</h2>
+  <div class="year-wrap"><div class="year">
 <?php
-$lead = (int)date('w', $first);   // 0 = Sunday
-echo str_repeat('<td></td>', $lead);
-for ($i = 1; $i <= date('t', $first); $i++) {
-    $date = sprintf('%s-%02d', $month, $i);
-    $c = $cal[$date] ?? [];
-    $class = trim((isset($c['worked']) ? 'worked ' : '') . ($date === date('Y-m-d') ? 'today' : ''));
-    echo '<td' . ($class ? " class=\"$class\"" : '') . "><b>$i</b>";
-    if (isset($c['worked'])) echo ' <span class="ok">✓</span>';
-    if (!empty($c['earned'])) echo '<div class="ok">₹' . round($c['earned']) . '</div>';
-    echo '</td>';
-    if (($lead + $i) % 7 === 0) echo '</tr><tr>';
+foreach (['Mon' => 3, 'Wed' => 5, 'Fri' => 7] as $name => $row) echo "<span style='grid-area:$row/1'>$name</span>";
+$shown = '';
+for ($d = clone $start, $i = 0; $d <= $today; $d->modify('+1 day'), $i++) {
+    $col = intdiv($i, 7) + 2;
+    $row = $i % 7 + 2;
+    // month name above the first full week of each month
+    if ($row === 2 && $d->format('M') !== $shown && $d->format('j') <= 7) {
+        $shown = $d->format('M');
+        echo "<span style='grid-area:1/$col'>$shown</span>";
+    }
+    $key = $d->format('Y-m-d');
+    $w = $work[$key] ?? null;
+    $level = $w ? ($most > 0 ? max(1, (int)ceil(4 * $w['hours'] / $most)) : 4) : 0;
+    $text = $d->format('D, d M Y') . ' · ' . ($w ? 'worked ' . (float)$w['hours'] . ' h' . ($w['earned'] > 0 ? ' · ' . rs($w['earned']) : '') : 'no work');
+    echo "<i class='l$level" . ($d == $today ? ' today' : '') . "' style='grid-area:$row/$col' title='" . h($text) . "'></i>";
 }
 ?>
-  </tr></table>
+  </div></div>
+  <div class="legend mute">
+    <span id="picked">Tap a square to see that day</span>
+    <span>Less <i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> More</span>
+  </div>
 </div>
+<script>
+// show the chosen day's details, and start at the newest week on small screens
+document.querySelector('.year').addEventListener('click', e => {
+  if (e.target.title) document.getElementById('picked').textContent = e.target.title;
+});
+addEventListener('load', () => { const w = document.querySelector('.year-wrap'); w.scrollLeft = w.scrollWidth; });
+</script>
 
 <div class="card"><h2>Month by month</h2><canvas id="monthly" height="100"></canvas></div>
 <div class="card"><h2>Daily spending with trend line</h2><canvas id="daily" height="100"></canvas></div>
 <div class="card"><h2>Spending by category</h2><canvas id="cats" height="100"></canvas></div>
+<div class="card"><h2>Average spending by weekday</h2><canvas id="week" height="100"></canvas></div>
+<div class="card"><h2>Savings growth</h2><canvas id="saved" height="100"></canvas></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
@@ -113,6 +207,7 @@ function lazy(id, config) {
 lazy('monthly', {type: 'bar', data: {labels: months, datasets: [
   bar('Job earnings', data.map(r => r.job), '#8fceae'),
   bar('Pocket money', data.map(r => r.pocket), '#e4b15a'),
+  bar('Other income', data.map(r => r.other), '#d7c4a3'),
   bar('Spent', data.map(r => r.spent), '#e59284')]}});
 
 // straight line that best fits the daily totals (days with no spending count as 0)
@@ -131,5 +226,12 @@ lazy('daily', {data: {labels, datasets: [
 lazy('cats', {type: 'bar',
   data: {labels: cats.map(r => r.category), datasets: [bar('Spent', cats.map(r => r.total), '#e4b15a')]},
   options: {indexAxis: 'y', plugins: {legend: {display: false}}}});
+
+lazy('week', {type: 'bar',
+  data: {labels: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], datasets: [bar('Average spent', <?= json_encode($weekAvg) ?>, '#e59284')]},
+  options: {plugins: {legend: {display: false}}}});
+
+lazy('saved', {type: 'line', data: {labels: months, datasets: [
+  {label: 'Total saved', data: <?= json_encode($saved) ?>, borderColor: '#8fceae', backgroundColor: 'rgba(143,206,174,.18)', fill: true, cubicInterpolationMode: 'monotone'}]}});
 </script>
 <?php page_end();
