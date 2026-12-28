@@ -68,3 +68,12 @@ document.querySelectorAll('input[type="time"]').forEach(input => {
     half.setCustomValidity(started && !done ? 'Choose the hour, minutes and AM or PM.' : '');
   });
 });
+
+// search box: hides rows that do not match
+document.getElementById('search')?.addEventListener('input', e => {
+  const text = e.target.value.trim().toLowerCase();
+  document.querySelectorAll('tr:not(:first-child), .item').forEach(row => {
+    if (row.closest('.cal')) return;
+    row.style.display = row.textContent.toLowerCase().includes(text) ? '' : 'none';
+  });
+});

@@ -80,66 +80,144 @@ $recent = q("SELECT expense_date AS d, category AS what, description AS note, -a
              UNION ALL SELECT received_date, 'Other income', source, amount FROM other_income
              ORDER BY d DESC LIMIT 8")->fetchAll();
 
+// dot chart: each month split in three, one dot column each
+$year = (int)($_GET['year'] ?? date('Y'));
+if ($year < 2000 || $year > 2100) $year = (int)date('Y');
+$slots = array_fill(0, 36, ['in' => 0, 'out' => 0]);
+foreach (q("SELECT expense_date AS d, 'out' AS k, amount FROM expenses WHERE YEAR(expense_date) = ?
+            UNION ALL SELECT received_date, 'in', amount FROM pocket_money WHERE YEAR(received_date) = ?
+            UNION ALL SELECT received_date, 'in', amount FROM other_income WHERE YEAR(received_date) = ?
+            UNION ALL SELECT work_date, 'in', earnings FROM work_logs WHERE earnings > 0 AND YEAR(work_date) = ?
+            UNION ALL SELECT salary_month, 'in', amount FROM salaries WHERE YEAR(salary_month) = ?", array_fill(0, 5, $year)) as $r) {
+    $slot = ((int)substr($r['d'], 5, 2) - 1) * 3 + min(2, intdiv((int)substr($r['d'], 8, 2) - 1, 10));
+    $slots[$slot][$r['k']] += $r['amount'];
+}
+$top = max(1, max(array_column($slots, 'in')), max(array_column($slots, 'out')));
+$step = $top / 10;   // value of one dot
+
+$incoming = q("SELECT received_date AS d, 'Pocket money' AS what, '' AS note, amount FROM pocket_money
+               UNION ALL SELECT received_date, 'Other income', source, amount FROM other_income
+               UNION ALL SELECT work_date, 'Job earnings', '', earnings FROM work_logs WHERE earnings > 0
+               UNION ALL SELECT salary_month, 'Salary', '', amount FROM salaries
+               ORDER BY d DESC LIMIT 6")->fetchAll();
+$outgoing = q('SELECT expense_date AS d, category AS what, description AS note, amount FROM expenses ORDER BY expense_date DESC, id DESC LIMIT 6')->fetchAll();
+
+$moneyIn = $cur['job'] + $cur['pocket'] + $cur['other'];
+$usedPct = $moneyIn > 0 ? (int)round($cur['spent'] / $moneyIn * 100) : 0;
+$change = fn($a, $b) => $b > 0 ? (int)round(($a - $b) / $b * 100) : null;
+$badge = function ($pct, $upIsGood) {
+    if ($pct === null) return '<span class="badge">New</span>';
+    $good = $pct == 0 || ($pct > 0) === $upIsGood;
+    return '<span class="badge' . ($good ? '' : ' bad') . '">' . ($pct >= 0 ? '↗ ' : '↘ ') . abs($pct) . '%</span>';
+};
+$mini = [];
+for ($i = 2; $i >= 0; $i--) {
+    $m = date('Y-m', strtotime("first day of -$i month"));
+    $mini[date('M', strtotime("$m-01"))] = $byMonth[$m]['job'] ?? 0;
+}
+$monthDays = (int)$now->format('t');
+$done = (int)round($dayNo / $monthDays * 100);
+
 page_start('Dashboard');
 ?>
-<h1>Dashboard</h1>
-<div class="grid">
-  <div class="card"><div class="mute">Cash in hand</div><div class="big"><?= rs($OPENING_CASH + $pocket - $spent) ?></div></div>
-  <a class="card" href="expenses.php"><div class="mute">Total spent</div><div class="big"><?= rs($spent) ?></div><span class="hint">Expenses</span></a>
-  <a class="card" href="pocket.php"><div class="mute">Pocket money received</div><div class="big"><?= rs($pocket) ?></div><span class="hint">Pocket money</span></a>
-  <a class="card" href="savings.php"><div class="mute">Savings</div><div class="big"><?= rs($earned + $other) ?></div><span class="hint">Savings</span></a>
-  <a class="card" href="jobs.php"><div class="mute">Job earnings</div><div class="big"><?= rs($earned) ?></div><span class="hint">Jobs</span></a>
-  <a class="card" href="jobs.php"><div class="mute">Days worked</div><div class="big"><?= (int)$days ?></div><span class="hint">Jobs</span></a>
-  <a class="card" href="jobs.php"><div class="mute">Hours worked</div><div class="big"><?= number_format($hours, 2) ?></div><span class="hint">Jobs</span></a>
-<?php $current = array_filter($jobs, function ($j) { return $j['end_date'] === null; });
-foreach ($current as $j): ?>
-  <a class="card" href="job.php?id=<?= $j['id'] ?>">
-    <div class="mute">Current job</div>
-    <div class="big" style="font-size:22px"><?= h($j['role']) ?></div>
-    <div class="mute"><?= h($j['employer']) ?></div>
-    <span class="hint">Job log</span>
-  </a>
-<?php endforeach;
-if (!$current): ?>
-  <a class="card" href="jobs.php?add=1"><div class="mute">Current job</div><div class="big" style="font-size:22px">None</div><span class="hint">Add a job</span></a>
-<?php endif ?>
+<div class="title">
+  <div><h1>Money Studio</h1><p class="mute">Track your jobs, spending and savings in one place.</p></div>
 </div>
-
 <div class="actions">
-  <a class="btn" href="expenses.php?add=1">+ Expense</a>
-  <a class="btn" href="log.php">+ Work log</a>
-  <a class="btn" href="pocket.php?add=1">+ Pocket money</a>
-  <a class="btn" href="savings.php?add=1">+ Other income</a>
+  <details class="menu"><summary class="btn dark">New entry ▾</summary><div>
+    <a href="expenses.php?add=1">Expense</a><a href="log.php">Work log</a><a href="pocket.php?add=1">Pocket money</a><a href="savings.php?add=1">Other income</a>
+  </div></details>
+  <a class="btn ghost" href="jobs.php?add=1">+ Add job</a>
 </div>
 
-<h2>This month</h2>
-<div class="grid">
-  <div class="card"><div class="mute">Money in minus spent</div><div class="big <?= $net < 0 ? 'out' : 'ok' ?>"><?= rs($net) ?></div><div class="mute">Jobs, pocket money and other income</div></div>
-  <div class="card"><div class="mute">Spent so far</div><div class="big"><?= rs($mtd) ?></div>
-    <div class="<?= $mtd > $prevMtd ? 'out' : 'ok' ?>"><?= $prevMtd > 0 ? ($mtd > $prevMtd ? '▲ ' : '▼ ') . round(abs($mtd - $prevMtd) / $prevMtd * 100) . '% vs same days last month' : '<span class="mute">Nothing to compare yet</span>' ?></div></div>
-  <div class="card"><div class="mute">Likely spend by month end</div><div class="big"><?= rs($projected) ?></div><div class="mute">Last month: <?= rs($prev['spent']) ?></div></div>
-  <div class="card"><div class="mute">Job earnings</div><div class="big"><?= rs($cur['job']) ?></div><div class="mute">Last month: <?= rs($prev['job']) ?></div></div>
+<div class="top">
+  <div class="card">
+    <h2>Month progress</h2>
+    <div class="today-mark">Today<b><?= $now->format('d/m/Y') ?></b></div>
+    <div class="progress"><div style="width:<?= $done ?>%"><?= $done ?>% completed</div></div>
+    <div class="ends"><span>Start date<b><?= $now->format('01/m/Y') ?></b></span><span>End date<b><?= $now->format('t/m/Y') ?></b></span></div>
+  </div>
+  <div class="card">
+    <h2>Job earnings <a class="round" href="jobs.php" aria-label="Open jobs">↗</a></h2>
+    <div class="split">
+      <div><?= $badge($change($cur['job'], $prev['job']), true) ?><div class="big"><?= rs($cur['job']) ?></div><div class="mute">vs last month</div></div>
+      <div class="mini"><?php $mx = max(1, max($mini)); foreach ($mini as $m => $v): ?><i style="height:<?= max(6, round(60 * $v / $mx)) ?>px" title="<?= $m . ' · ' . rs($v) ?>"></i><?php endforeach ?></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Spent <a class="round" href="expenses.php" aria-label="Open expenses">↗</a></h2>
+    <div class="split">
+      <div><?= $badge($change($mtd, $prevMtd), false) ?><div class="big"><?= rs($mtd) ?></div><div class="mute">vs same days last month</div></div>
+      <div class="donut" style="--p:<?= min(100, $usedPct) ?>" title="Share of this month's money in that you spent"><span><?= $usedPct ?>%</span></div>
+    </div>
+  </div>
 </div>
 
-<h2>Habits</h2>
-<div class="grid">
-  <div class="card"><div class="mute">Average spend a day</div><div class="big"><?= rs($avgDay) ?></div><div class="mute">Last <?= $span ?> <?= $span === 1 ? 'day' : 'days' ?></div></div>
-  <div class="card"><div class="mute">Days your cash will last</div><div class="big"><?= $runway === null ? '-' : $runway ?></div><div class="mute">At that daily spend</div></div>
-  <div class="card"><div class="mute">Earned per hour worked</div><div class="big"><?= rs($rate) ?></div><div class="mute">Hourly jobs</div></div>
-</div>
-
-<div class="card"><h2>Recent money activity</h2>
-<?php if (!$recent) echo '<p class="mute">Nothing recorded yet.</p>'; else { ?>
-<table><tr><th>Date</th><th>Type</th><th>Details</th><th>Amount</th></tr>
-<?php foreach ($recent as $r): ?>
-<tr><td><?= day($r['d']) ?></td><td><?= h($r['what']) ?></td><td><?= h($r['note']) ?></td>
-<td class="<?= $r['amount'] < 0 ? 'out' : 'ok' ?>"><?= ($r['amount'] < 0 ? '−' : '+') . rs(abs($r['amount'])) ?></td></tr>
-<?php endforeach ?>
-</table>
-<?php } ?>
+<div class="middle" id="analytics">
+  <div class="card">
+    <h2>Analytics history
+      <span class="years"><a href="?year=<?= $year - 1 ?>#analytics" aria-label="Previous year">←</a> <?= $year ?> <a href="?year=<?= $year + 1 ?>#analytics" aria-label="Next year">→</a></span></h2>
+    <div class="dots-wrap">
+      <div class="axis"><?php for ($i = 5; $i >= 0; $i--) echo '<span>' . number_format($step * $i * 2) . '</span>'; ?></div>
+      <div class="dots">
+      <?php foreach ($slots as $i => $v):
+          $spentDots = $v['out'] > 0 ? max(1, (int)round($v['out'] / $step)) : 0;
+          $inDots = $v['in'] > 0 ? max(1, (int)round($v['in'] / $step)) : 0;
+          $tip = date('M', mktime(0, 0, 0, intdiv($i, 3) + 1, 1)) . ' ' . ['1–10', '11–20', '21–end'][$i % 3] . "\nMoney in " . rs($v['in']) . "\nSpent " . rs($v['out']); ?>
+        <div class="col" data-tip="<?= h($tip) ?>"><?php for ($d = 0; $d < max($spentDots, $inDots); $d++) echo '<i' . ($d < $spentDots ? '' : ' class="pale"') . '></i>'; ?></div>
+      <?php endforeach ?>
+      </div>
+    </div>
+    <div class="months"><?php for ($m = 1; $m <= 12; $m++) echo '<span>' . date('M', mktime(0, 0, 0, $m, 1)) . '</span>'; ?></div>
+    <p class="key mute"><i></i> Spent <i class="pale"></i> Money in</p>
+  </div>
+  <div class="card history">
+    <h2>Money history</h2>
+    <input type="radio" name="tab" id="tab-in" checked><input type="radio" name="tab" id="tab-out">
+    <div class="tabs"><label for="tab-in">Money in</label><label for="tab-out">Spent</label></div>
+    <?php foreach (['in' => $incoming, 'out' => $outgoing] as $k => $list): ?>
+    <div class="list <?= $k ?>">
+      <?php if (!$list) echo '<p class="mute">Nothing yet.</p>';
+      foreach ($list as $r): ?>
+      <div class="item"><span class="avatar"><?= h(substr($r['what'], 0, 1)) ?></span>
+        <span><b><?= h($r['what']) ?></b><small><?= h($r['note'] !== '' ? $r['note'] : day($r['d'])) ?></small></span>
+        <span class="amount"><?= rs($r['amount']) ?><small><?= date('d M', strtotime($r['d'])) ?></small></span></div>
+      <?php endforeach ?>
+    </div>
+    <?php endforeach ?>
+  </div>
 </div>
 
 <div class="card">
+  <h2>My jobs</h2>
+  <?php if (!$jobs) echo '<p class="mute">No jobs yet.</p>'; else { ?>
+  <table><tr><th>Job</th><th>Working status</th><th>Time</th><th>Earned</th></tr>
+  <?php foreach ($jobs as $j): ?>
+  <tr><td><a href="job.php?id=<?= $j['id'] ?>"><?= h($j['role']) ?></a><small><?= h($j['employer']) ?></small></td>
+    <td><span class="badge<?= $j['end_date'] ? ' grey' : '' ?>"><?= $j['end_date'] ? 'Left' : 'Working' ?></span></td>
+    <td><?= day($j['start_date']) ?> – <?= $j['end_date'] ? day($j['end_date']) : 'now' ?></td>
+    <td><?= rs(total(months($j['id']), 'amount')) ?></td></tr>
+  <?php endforeach ?>
+  </table>
+  <?php } ?>
+</div>
+
+<div class="stats">
+  <div class="card"><div class="mute">Cash in hand</div><div class="big"><?= rs($cash) ?></div></div>
+  <div class="card"><div class="mute">Savings</div><div class="big"><?= rs($earned + $other) ?></div></div>
+  <div class="card"><div class="mute">Total spent</div><div class="big"><?= rs($spent) ?></div></div>
+  <div class="card"><div class="mute">Pocket money</div><div class="big"><?= rs($pocket) ?></div></div>
+  <div class="card"><div class="mute">Job earnings, all time</div><div class="big"><?= rs($earned) ?></div></div>
+  <div class="card"><div class="mute">Days worked</div><div class="big"><?= (int)$days ?></div></div>
+  <div class="card"><div class="mute">Hours worked</div><div class="big"><?= number_format($hours, 2) ?></div></div>
+  <div class="card"><div class="mute">Money in minus spent, this month</div><div class="big"><?= rs($net) ?></div></div>
+  <div class="card"><div class="mute">Likely spend by month end</div><div class="big"><?= rs($projected) ?></div></div>
+  <div class="card"><div class="mute">Average spend a day</div><div class="big"><?= rs($avgDay) ?></div></div>
+  <div class="card"><div class="mute">Days your cash will last</div><div class="big"><?= $runway === null ? '-' : $runway ?></div></div>
+  <div class="card"><div class="mute">Earned per hour</div><div class="big"><?= rs($rate) ?></div></div>
+</div>
+
+<div class="card" id="calendar">
   <h2><?= count($work) ?> <?= count($work) === 1 ? 'day' : 'days' ?> worked in the last year</h2>
   <div class="year-wrap"><div class="year">
 <?php
@@ -162,7 +240,7 @@ for ($d = clone $start, $i = 0; $d <= $today; $d->modify('+1 day'), $i++) {
 ?>
   </div></div>
   <div class="legend mute">
-    <span id="picked">Tap a square to see that day</span>
+    <span id="picked">Tap a dot to see that day</span>
     <span>Less <i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> More</span>
   </div>
 </div>
@@ -174,11 +252,13 @@ document.querySelector('.year').addEventListener('click', e => {
 addEventListener('load', () => { const w = document.querySelector('.year-wrap'); w.scrollLeft = w.scrollWidth; });
 </script>
 
-<div class="card"><h2>Month by month</h2><canvas id="monthly" height="100"></canvas></div>
-<div class="card"><h2>Daily spending with trend line</h2><canvas id="daily" height="100"></canvas></div>
-<div class="card"><h2>Spending by category</h2><canvas id="cats" height="100"></canvas></div>
-<div class="card"><h2>Average spending by weekday</h2><canvas id="week" height="100"></canvas></div>
-<div class="card"><h2>Savings growth</h2><canvas id="saved" height="100"></canvas></div>
+<div class="pair">
+<div class="card"><h2>Month by month</h2><canvas id="monthly" height="160"></canvas></div>
+<div class="card"><h2>Daily spending with trend line</h2><canvas id="daily" height="160"></canvas></div>
+<div class="card"><h2>Spending by category</h2><canvas id="cats" height="160"></canvas></div>
+<div class="card"><h2>Average spending by weekday</h2><canvas id="week" height="160"></canvas></div>
+</div>
+<div class="card"><h2>Savings growth</h2><canvas id="saved" height="80"></canvas></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
@@ -187,8 +267,8 @@ const data = <?= json_encode(array_values($byMonth)) ?>;
 const daily = <?= json_encode($daily) ?>;
 const cats = <?= json_encode($cats, JSON_HEX_TAG) ?>;
 const bar = (label, values, color) => ({label, data: values, backgroundColor: color, borderRadius: 8});
-Chart.defaults.color = '#a8a093';
-Chart.defaults.borderColor = 'rgba(246,241,231,.08)';
+Chart.defaults.color = '#8b8885';
+Chart.defaults.borderColor = '#f0eeec';
 Chart.defaults.font.family = '"Segoe UI", system-ui, sans-serif';
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -205,10 +285,10 @@ function lazy(id, config) {
 }
 
 lazy('monthly', {type: 'bar', data: {labels: months, datasets: [
-  bar('Job earnings', data.map(r => r.job), '#8fceae'),
-  bar('Pocket money', data.map(r => r.pocket), '#e4b15a'),
-  bar('Other income', data.map(r => r.other), '#d7c4a3'),
-  bar('Spent', data.map(r => r.spent), '#e59284')]}});
+  bar('Job earnings', data.map(r => r.job), '#2f2b29'),
+  bar('Pocket money', data.map(r => r.pocket), '#f97a2f'),
+  bar('Other income', data.map(r => r.other), '#c9c4c0'),
+  bar('Spent', data.map(r => r.spent), '#ffc29b')]}});
 
 // straight line that best fits the daily totals (days with no spending count as 0)
 const byDay = Object.fromEntries(daily.map(r => [r.d, Number(r.total)])), labels = [], y = [];
@@ -220,18 +300,18 @@ let num = 0, den = 0;
 y.forEach((v, x) => { num += (x - mx) * (v - my); den += (x - mx) ** 2; });
 const trend = y.map((_, x) => Math.max(0, my + (den ? num / den : 0) * (x - mx)));
 lazy('daily', {data: {labels, datasets: [
-  {type: 'bar', ...bar('Spent', y, '#e59284')},
-  {type: 'line', label: 'Trend', data: trend, borderColor: '#f0c97a', borderDash: [6, 5], pointRadius: 0}]}});
+  {type: 'bar', ...bar('Spent', y, '#ffc29b')},
+  {type: 'line', label: 'Trend', data: trend, borderColor: '#2f2b29', borderDash: [6, 5], pointRadius: 0}]}});
 
 lazy('cats', {type: 'bar',
-  data: {labels: cats.map(r => r.category), datasets: [bar('Spent', cats.map(r => r.total), '#e4b15a')]},
+  data: {labels: cats.map(r => r.category), datasets: [bar('Spent', cats.map(r => r.total), '#f97a2f')]},
   options: {indexAxis: 'y', plugins: {legend: {display: false}}}});
 
 lazy('week', {type: 'bar',
-  data: {labels: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], datasets: [bar('Average spent', <?= json_encode($weekAvg) ?>, '#e59284')]},
+  data: {labels: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], datasets: [bar('Average spent', <?= json_encode($weekAvg) ?>, '#ffc29b')]},
   options: {plugins: {legend: {display: false}}}});
 
 lazy('saved', {type: 'line', data: {labels: months, datasets: [
-  {label: 'Total saved', data: <?= json_encode($saved) ?>, borderColor: '#8fceae', backgroundColor: 'rgba(143,206,174,.18)', fill: true, cubicInterpolationMode: 'monotone'}]}});
+  {label: 'Total saved', data: <?= json_encode($saved) ?>, borderColor: '#2f2b29', backgroundColor: 'rgba(249,122,47,.14)', fill: true, cubicInterpolationMode: 'monotone'}]}});
 </script>
 <?php page_end();

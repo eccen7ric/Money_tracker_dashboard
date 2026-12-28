@@ -54,12 +54,36 @@ function months($jobId) {
 }
 function total($months, $key) { return array_sum(array_column($months, $key)); }
 
-function page_start($title) { ?>
+function page_start($title) {
+    $here = basename($_SERVER['SCRIPT_NAME']);
+    $count = fn($t) => (int)q("SELECT COUNT(*) FROM $t")->fetchColumn();
+    $menu = [
+        'index.php' => ['Dashboard', '▦', null], 'jobs.php' => ['Jobs', '▣', $count('jobs')], 'log.php' => ['Work log', '◷', null],
+        'expenses.php' => ['Expenses', '▤', $count('expenses')], 'pocket.php' => ['Pocket money', '◈', $count('pocket_money')],
+        'savings.php' => ['Savings', '◎', null],
+    ];
+    $active = $here === 'job.php' ? 'jobs.php' : $here; ?>
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= h($title) ?></title>
 <link rel="stylesheet" href="style.css?v=<?= filemtime(__DIR__ . '/style.css') ?>"></head><body>
+<div class="app">
+<aside>
+  <div class="brand"><b>₹</b><div>My Money<small>Personal tracker</small></div></div>
+  <div class="nav-title">Main menu</div>
+  <nav><?php foreach ($menu as $url => [$name, $icon, $n]): ?>
+    <a href="<?= $url ?>"<?= $url === $active ? ' class="on"' : '' ?>><i><?= $icon ?></i><?= $name ?><?php if ($n !== null) echo "<em>$n</em>"; ?></a>
+  <?php endforeach ?></nav>
+  <div class="nav-title">Other</div>
+  <nav><a href="index.php#analytics"><i>▥</i>Analytics</a><a href="index.php#calendar"><i>▧</i>Work calendar</a></nav>
+</aside>
+<div class="content">
+<header>
+  <div><b><?= h($title) ?></b><small><?= date('l, d M Y') ?></small></div>
+  <input type="search" id="search" placeholder="Search this page" aria-label="Search this page">
+  <a class="btn" href="export.php">Export ⤓</a>
+</header>
 <main>
 <?php }
-function page_end() { echo '</main><script src="theme.js?v=' . filemtime(__DIR__ . '/theme.js') . '"></script></body></html>'; }
+function page_end() { echo '</main></div></div><script src="theme.js?v=' . filemtime(__DIR__ . '/theme.js') . '"></script></body></html>'; }
