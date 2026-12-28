@@ -1,0 +1,13 @@
+.env
+*.db
+*.sqlite
+*.sqlite3
+*.sql
+*.csv
+*.xlsx
+*.json.bak
+data/
+backups/
+node_modules/
+venv/
+__pycache__/
