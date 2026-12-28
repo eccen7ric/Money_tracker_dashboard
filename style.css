@@ -7,7 +7,7 @@ body{margin:0;background:#e9e9ea;color:var(--ink);font:14px/1.5 Inter,"Segoe UI"
 .content{background:#f9f8f7;border-left:1px solid var(--line);border-radius:0 22px 22px 0;min-width:0}
 aside{padding:18px 14px;position:sticky;top:0;align-self:start}
 .brand{display:flex;gap:10px;align-items:center;font-weight:700;border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:22px}
-.brand b{width:30px;height:30px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center}
+.brand img{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none}
 small{display:block;font-size:11px;font-weight:400;color:var(--mute)}
 .nav-title{font-size:12px;font-weight:600;margin:16px 8px 8px}
 nav a{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:10px;color:var(--mute);text-decoration:none;margin-bottom:3px}
@@ -113,7 +113,7 @@ i.pale{background:var(--soft)}
 @media(max-width:760px){
   body{padding:0}.app{grid-template-columns:minmax(0,1fr);border-radius:0}
   .content,header{border-radius:0;border-left:0}
-  aside{position:static;padding:10px}.brand,.nav-title{display:none}
+  aside{position:static;padding:10px}.nav-title{display:none}.brand{margin-bottom:8px}
   aside nav{display:flex;overflow-x:auto;white-space:nowrap}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

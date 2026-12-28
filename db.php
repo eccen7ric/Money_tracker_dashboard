@@ -67,10 +67,11 @@ function page_start($title) {
 <html lang="en"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= h($title) ?></title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='32' fill='%23f97a2f'/%3E%3Cpath d='M20 17h26M20 27h26M25 17c18 0 18 21 0 21h-5l18 15' fill='none' stroke='white' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css?v=<?= filemtime(__DIR__ . '/style.css') ?>"></head><body>
 <div class="app">
 <aside>
-  <div class="brand"><b>₹</b><div>My Money<small>Personal tracker</small></div></div>
+  <div class="brand"><img src="logo.png" alt="Logo"><div>My Money<small>Personal tracker</small></div></div>
   <div class="nav-title">Main menu</div>
   <nav><?php foreach ($menu as $url => [$name, $icon, $n]): ?>
     <a href="<?= $url ?>"<?= $url === $active ? ' class="on"' : '' ?>><i><?= $icon ?></i><?= $name ?><?php if ($n !== null) echo "<em>$n</em>"; ?></a>
