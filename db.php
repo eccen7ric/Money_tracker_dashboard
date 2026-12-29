@@ -87,4 +87,4 @@ function page_start($title) {
 </header>
 <main>
 <?php }
-function page_end() { echo '</main></div></div><script src="theme.js?v=' . filemtime(__DIR__ . '/theme.js') . '"></script></body></html>'; }
+function page_end() { echo '</main></div></div><script src="theme.js?v=' . filemtime(__DIR__ . '/theme.js') . '"></script><script src="nav.js?v=' . filemtime(__DIR__ . '/nav.js') . '"></script></body></html>'; }

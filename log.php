@@ -48,7 +48,7 @@ page_start($log ? 'Edit log' : 'Add log');
   <p class="err"><?= h($error) ?></p>
   <?php if ($log) echo '<p class="mute">This day is already saved. Saving again updates it.</p>'; ?>
   <label>Date <input type="date" name="work_date" value="<?= h($date) ?>" required
-         onchange="location.href='log.php?job=<?= $id ?>&date='+this.value"></label>
+         onchange="(window.go || (u => location.href = u))('log.php?job=<?= $id ?>&date='+this.value)"></label>
   <label>Worked? <select name="worked">
       <option value="1">Yes</option><option value="0" <?= $log && !$log['worked'] ? 'selected' : '' ?>>No (absent)</option></select></label>
   <label>Entry time <input type="time" name="entry_time" value="<?= h($in) ?>"></label>
