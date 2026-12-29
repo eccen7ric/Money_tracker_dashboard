@@ -117,3 +117,6 @@ i.pale{background:var(--soft)}
   aside nav{display:flex;overflow-x:auto;white-space:nowrap}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* glide to sections instead of jumping */
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}

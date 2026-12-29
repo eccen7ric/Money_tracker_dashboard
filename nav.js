@@ -40,7 +40,7 @@
     scripts.forEach(s => s.remove());
     document.querySelectorAll('body > script[src]:not([src*="nav.js"]):not([src*="chart.umd"])').forEach(s => s.remove());
     document.querySelector('.app').replaceWith(document.adoptNode(app));
-    scrollTo(0, 0);
+    scrollTo({top: 0, behavior: 'instant'});   // a new page starts at the top
     for (const s of scripts) await run(s);
 
     const year = document.querySelector('.year-wrap');
