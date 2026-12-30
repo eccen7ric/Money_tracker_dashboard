@@ -31,6 +31,15 @@
     const app = page.querySelector('.app');
     if (!app) { location.href = response.url; return; }   // an error message page
 
+    // fade the old page out before swapping
+    const mine = latest;
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!calm) {
+      document.querySelector('main')?.classList.add('leaving');
+      await new Promise(done => setTimeout(done, 180));
+      if (mine !== latest) return;   // another page was clicked meanwhile
+    }
+
     if (window.Chart) Object.values(Chart.instances).forEach(c => c.destroy());
     const url = response.url + hash;
     if (push) history.pushState(null, '', url);
@@ -39,7 +48,10 @@
     const scripts = [...page.body.querySelectorAll('script')].filter(s => !s.src.includes('nav.js'));
     scripts.forEach(s => s.remove());
     document.querySelectorAll('body > script[src]:not([src*="nav.js"]):not([src*="chart.umd"])').forEach(s => s.remove());
+    if (!calm) app.querySelector('main')?.classList.add('entering');
     document.querySelector('.app').replaceWith(document.adoptNode(app));
+    const next = document.querySelector('main');
+    next?.addEventListener('animationend', e => { if (e.target === next) next.classList.remove('entering'); });
     scrollTo({top: 0, behavior: 'instant'});   // a new page starts at the top
     for (const s of scripts) await run(s);
 
