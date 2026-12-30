@@ -6,7 +6,7 @@ require __DIR__ . '/security.php';   // errors hidden, https, login, input check
 require __DIR__ . '/backup.php';
 
 try {
-    $db = new PDO('mysql:host=127.0.0.1;dbname=money;charset=utf8mb4', $DB_USER, $DB_PASS, [
+    $db = new PDO('mysql:host=' . ($DB_HOST ?? '127.0.0.1') . ';dbname=' . ($DB_NAME ?? 'money') . ';charset=utf8mb4', $DB_USER, $DB_PASS, [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     ]);
@@ -15,31 +15,45 @@ try {
     stop('Cannot connect to the database. Check that MySQL is running and the settings in config.php.', 500);
 }
 
-// made automatically the first time (before you switch to the limited database user)
-$tables = [
-    'other_income' => 'id INT AUTO_INCREMENT PRIMARY KEY, received_date DATE NOT NULL, source VARCHAR(255) NOT NULL, amount DECIMAL(10,2) NOT NULL',
-    'app_login'    => 'id TINYINT PRIMARY KEY, hash VARCHAR(255) NOT NULL, fails INT NOT NULL DEFAULT 0, locked_until INT NOT NULL DEFAULT 0',
-];
-foreach ($tables as $name => $columns) {
-    if (!$db->query("SHOW TABLES LIKE '$name'")->fetch()) $db->exec("CREATE TABLE $name ($columns)");
+// one-time update when the app changes its tables
+$has = fn($table, $column = null) => $column === null
+    ? (bool)$db->query("SHOW TABLES LIKE '$table'")->fetch()
+    : (bool)$db->query("SHOW COLUMNS FROM `$table` LIKE '$column'")->fetch();
+$update = [];
+if (!$has('other_income')) $update[] = 'CREATE TABLE other_income (id INT AUTO_INCREMENT PRIMARY KEY, received_date DATE NOT NULL, source VARCHAR(255) NOT NULL, amount DECIMAL(10,2) NOT NULL)';
+if (!$has('app_users')) $update[] = 'CREATE TABLE app_users (id INT AUTO_INCREMENT PRIMARY KEY, username VARCHAR(30) NOT NULL UNIQUE, hash VARCHAR(255) NOT NULL, invite VARCHAR(20) NULL, fails INT NOT NULL DEFAULT 0, locked_until INT NOT NULL DEFAULT 0)';
+foreach (['expenses', 'pocket_money', 'other_income'] as $t) {
+    if (!$has($t) || !$has($t, 'money_time')) $update[] = "ALTER TABLE $t ADD COLUMN money_time TIME NULL";
 }
-if (!defined('NO_LOGIN')) {
-    require_login();
-    $backupOk = backup_daily($db);
+// every entry belongs to one account; what is already there goes to the first account
+foreach (['jobs', 'expenses', 'pocket_money', 'other_income'] as $t) {
+    if (!$has($t) || !$has($t, 'user_id')) {
+        $update[] = "ALTER TABLE $t ADD COLUMN user_id INT NOT NULL DEFAULT 1, ADD INDEX (user_id)";
+        $update[] = "ALTER TABLE $t ALTER COLUMN user_id DROP DEFAULT";
+    }
+}
+if ($update) {
+    backup_daily($db);
+    try {
+        foreach ($update as $sql) $db->exec($sql);
+    } catch (PDOException $e) {   // the limited database user may not change tables
+        error_log($e->getMessage());
+        if (!$isLocal) stop('The app is being updated. Try again later.', 503);
+        http_response_code(500);
+        exit('<h2>One-time update needed</h2><p>In phpMyAdmin, log in as root, click your database (' . htmlspecialchars($DB_NAME ?? 'money') . ') on the left, open the SQL tab, paste this, click Go, then refresh this page.</p><pre>' . htmlspecialchars(implode(";\n", $update)) . ';</pre>');
+    }
 }
 
-// one-time update: a time column for money entries
-$update = [];
-foreach (['expenses', 'pocket_money', 'other_income'] as $t) {
-    if (!$db->query("SHOW COLUMNS FROM $t LIKE 'money_time'")->fetch()) $update[$t] = "ALTER TABLE money.$t ADD COLUMN money_time TIME NULL;";
-}
-if ($update && !defined('NO_LOGIN')) {
-    try {
-        foreach (array_keys($update) as $t) $db->exec("ALTER TABLE $t ADD COLUMN money_time TIME NULL");
-    } catch (PDOException $e) {   // the limited database user may not change tables
-        http_response_code(500);
-        exit('<h2>One-time update needed</h2><p>In phpMyAdmin, log in as root, open the SQL tab, paste this, click Go, then refresh this page.</p><pre>' . implode("\n", $update) . '</pre>');
-    }
+if (!defined('NO_LOGIN')) {
+    require_login();
+    $s = $db->prepare('SELECT id, username FROM app_users WHERE id = ?');
+    $s->execute([(int)$_SESSION['user']]);
+    $account = $s->fetch();
+    if (!$account) { unset($_SESSION['user']); header('Location: login.php'); exit; }
+    define('ME', (int)$account['id']);   // every query below is limited to this account
+    define('OWNER', ME === 1);
+    if (!OWNER) $OPENING_CASH = 0;
+    $backupOk = backup_daily($db);
 }
 
 function q($sql, $args = []) { global $db; $s = $db->prepare($sql); $s->execute($args); return $s; }
@@ -49,11 +63,11 @@ function day($d) { return date('d M Y', strtotime($d)); }
 function clock($t) { return $t ? date('g:i A', strtotime($t)) : ''; }
 // every movement of money, newest first: d=date, t=time, kind=in or out
 function ledger() {
-    return q("SELECT expense_date AS d, money_time AS t, category AS what, description AS note, amount, 'out' AS kind FROM expenses
-              UNION ALL SELECT received_date, money_time, 'Pocket money', '', amount, 'in' FROM pocket_money
-              UNION ALL SELECT received_date, money_time, 'Other income', source, amount, 'in' FROM other_income
-              UNION ALL SELECT work_date, exit_time, 'Job earnings', '', earnings, 'in' FROM work_logs WHERE earnings > 0
-              UNION ALL SELECT salary_month, NULL, 'Salary', '', amount, 'in' FROM salaries
+    return q("SELECT expense_date AS d, money_time AS t, category AS what, description AS note, amount, 'out' AS kind FROM expenses WHERE user_id = " . ME . "
+              UNION ALL SELECT received_date, money_time, 'Pocket money', '', amount, 'in' FROM pocket_money WHERE user_id = " . ME . "
+              UNION ALL SELECT received_date, money_time, 'Other income', source, amount, 'in' FROM other_income WHERE user_id = " . ME . "
+              UNION ALL SELECT work_date, exit_time, 'Job earnings', '', earnings, 'in' FROM work_logs WHERE earnings > 0 AND job_id IN (SELECT id FROM jobs WHERE user_id = " . ME . ")
+              UNION ALL SELECT salary_month, NULL, 'Salary', '', amount, 'in' FROM salaries WHERE job_id IN (SELECT id FROM jobs WHERE user_id = " . ME . ")
               ORDER BY d DESC, t DESC")->fetchAll();
 }
 function token() { return '<input type="hidden" name="token" value="' . $_SESSION['token'] . '">'; }
@@ -61,7 +75,7 @@ function check_token() {
     if (!hash_equals($_SESSION['token'], $_POST['token'] ?? '')) stop('Page expired. Go back and reload.', 403);
 }
 function get_job($id) {
-    $job = q('SELECT * FROM jobs WHERE id = ?', [(int)$id])->fetch();
+    $job = q('SELECT * FROM jobs WHERE id = ? AND user_id = ?', [(int)$id, ME])->fetch();
     if (!$job) stop('Job not found.', 404);
     return $job;
 }
@@ -90,6 +104,7 @@ function page_start($title) {
         'index.php' => ['Dashboard', '▦'], 'jobs.php' => ['Jobs', '▣'], 'log.php' => ['Work log', '◷'],
         'expenses.php' => ['Expenses', '▤'], 'pocket.php' => ['Pocket money', '◈'], 'savings.php' => ['Savings', '◎'], 'transactions.php' => ['Transactions', '⇄'],
     ];
+    if (OWNER) $menu['invite.php'] = ['Invite', '✚'];
     $active = $here === 'job.php' ? 'jobs.php' : $here; ?>
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
@@ -99,7 +114,7 @@ function page_start($title) {
 <link rel="stylesheet" href="style.css?v=<?= filemtime(__DIR__ . '/style.css') ?>"></head><body>
 <div class="app">
 <aside>
-  <div class="brand"><img src="logo.png" alt="Logo"><div>My Money<small>Personal tracker</small></div></div>
+  <div class="brand"><img src="logo.png" alt="Logo"><div>My Money<small><?= h($GLOBALS['account']['username']) ?></small></div></div>
   <div class="nav-title">Main menu</div>
   <nav><?php foreach ($menu as $url => [$name, $icon]): ?>
     <a href="<?= $url ?>"<?= $url === $active ? ' class="on"' : '' ?>><i><?= $icon ?></i><?= $name ?></a>
@@ -108,7 +123,7 @@ function page_start($title) {
   <nav><a href="index.php#analytics"><i>▥</i>Analytics</a><a href="index.php#calendar"><i>▧</i>Work calendar</a></nav>
   <form method="post" action="login.php" class="logout"><?= token() ?><button class="ghost" name="logout" value="1">Log out</button></form>
   <?php global $backupOk; ?>
-  <small class="backup<?= $backupOk ? '' : ' err' ?>" title="<?= h(backup_folder()) ?>"><?= $backupOk ? 'Backed up today' : 'Backup failed: see the PHP error log' ?></small>
+  <?php if (OWNER): ?><small class="backup<?= $backupOk ? '' : ' err' ?>" title="<?= h(backup_folder()) ?>"><?= $backupOk ? 'Backed up today' : 'Backup failed: see the PHP error log' ?></small><?php endif ?>
 </aside>
 <div class="content">
 <header>

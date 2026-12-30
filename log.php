@@ -2,7 +2,7 @@
 require 'db.php';
 // opened from the menu: use the current job
 if (empty($_GET['job'])) {
-    $cur = q('SELECT id FROM jobs WHERE end_date IS NULL ORDER BY start_date DESC LIMIT 1')->fetch();
+    $cur = q('SELECT id FROM jobs WHERE end_date IS NULL AND user_id = ' . ME . ' ORDER BY start_date DESC LIMIT 1')->fetch();
     if (!$cur) { header('Location: jobs.php'); exit; }
     header('Location: log.php?job=' . $cur['id']); exit;
 }

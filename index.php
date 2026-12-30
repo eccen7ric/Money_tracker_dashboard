@@ -1,10 +1,10 @@
 <?php
 require 'db.php';
 
-$spent  = (float)q('SELECT COALESCE(SUM(amount),0) FROM expenses')->fetchColumn();
-$pocket = (float)q('SELECT COALESCE(SUM(amount),0) FROM pocket_money')->fetchColumn();
-$other  = (float)q('SELECT COALESCE(SUM(amount),0) FROM other_income')->fetchColumn();
-$jobs   = q('SELECT * FROM jobs ORDER BY start_date DESC')->fetchAll();
+$spent  = (float)q('SELECT COALESCE(SUM(amount),0) FROM expenses WHERE user_id = ' . ME)->fetchColumn();
+$pocket = (float)q('SELECT COALESCE(SUM(amount),0) FROM pocket_money WHERE user_id = ' . ME)->fetchColumn();
+$other  = (float)q('SELECT COALESCE(SUM(amount),0) FROM other_income WHERE user_id = ' . ME)->fetchColumn();
+$jobs   = q('SELECT * FROM jobs WHERE user_id = ' . ME . ' ORDER BY start_date DESC')->fetchAll();
 
 // totals per month across all jobs, pocket money and expenses
 $earned = 0; $days = 0; $hours = 0; $byMonth = [];
@@ -17,21 +17,21 @@ foreach ($jobs as $j) {
     }
 }
 foreach (['pocket' => ['pocket_money', 'received_date'], 'spent' => ['expenses', 'expense_date'], 'other' => ['other_income', 'received_date']] as $key => [$table, $col]) {
-    foreach (q("SELECT DATE_FORMAT($col, '%Y-%m') AS m, SUM(amount) AS total FROM $table GROUP BY m") as $r) {
+    foreach (q("SELECT DATE_FORMAT($col, '%Y-%m') AS m, SUM(amount) AS total FROM $table WHERE user_id = " . ME . " GROUP BY m") as $r) {
         $byMonth[$r['m']] = $byMonth[$r['m']] ?? $blank;
         $byMonth[$r['m']][$key] = (float)$r['total'];
     }
 }
 ksort($byMonth);
-$cats  = q('SELECT category, SUM(amount) AS total FROM expenses GROUP BY category ORDER BY total DESC')->fetchAll();
-$daily = q('SELECT expense_date AS d, SUM(amount) AS total FROM expenses GROUP BY expense_date ORDER BY d')->fetchAll();
+$cats  = q('SELECT category, SUM(amount) AS total FROM expenses WHERE user_id = ' . ME . ' GROUP BY category ORDER BY total DESC')->fetchAll();
+$daily = q('SELECT expense_date AS d, SUM(amount) AS total FROM expenses WHERE user_id = ' . ME . ' GROUP BY expense_date ORDER BY d')->fetchAll();
 
 // work calendar: the last 53 weeks, one column per week, Sunday on top
 $today = new DateTime('today');
 $start = (clone $today)->modify('-' . $today->format('w') . ' days')->modify('-52 weeks');
 $work = [];
 foreach (q('SELECT work_date AS d, SUM(hours) AS hours, SUM(earnings) AS earned FROM work_logs
-            WHERE worked = 1 AND work_date BETWEEN ? AND ? GROUP BY work_date',
+            WHERE worked = 1 AND job_id IN (SELECT id FROM jobs WHERE user_id = ' . ME . ') AND work_date BETWEEN ? AND ? GROUP BY work_date',
            [$start->format('Y-m-d'), $today->format('Y-m-d')]) as $r) $work[$r['d']] = $r;
 $most = $work ? max(array_column($work, 'hours')) : 0;
 
@@ -44,7 +44,7 @@ $cur = $byMonth[$thisM] ?? $blank;
 $prev = $byMonth[$lastM] ?? $blank;
 $dayNo = (int)$now->format('j');
 $spentBetween = function ($from, $to) {
-    return (float)q('SELECT COALESCE(SUM(amount),0) FROM expenses WHERE expense_date BETWEEN ? AND ?', [$from, $to])->fetchColumn();
+    return (float)q('SELECT COALESCE(SUM(amount),0) FROM expenses WHERE user_id = ' . ME . ' AND expense_date BETWEEN ? AND ?', [$from, $to])->fetchColumn();
 };
 $mtd = $spentBetween("$thisM-01", $now->format('Y-m-d'));
 // same number of days last month, so the comparison is fair
@@ -57,12 +57,12 @@ $canCompare = $lastM >= '2026-12';
 $net = $cur['job'] + $cur['pocket'] + $cur['other'] - $cur['spent'];
 
 // daily spending over the last 30 days (fewer if you started recently)
-$firstSpend = q('SELECT MIN(expense_date) FROM expenses')->fetchColumn();
+$firstSpend = q('SELECT MIN(expense_date) FROM expenses WHERE user_id = ' . ME)->fetchColumn();
 $span = $firstSpend ? max(1, min(30, (int)(new DateTime($firstSpend))->diff($now)->format('%r%a') + 1)) : 0;
 $avgDay = $span ? $spentBetween((clone $now)->modify('-' . ($span - 1) . ' days')->format('Y-m-d'), $now->format('Y-m-d')) / $span : 0;
 $cash = $OPENING_CASH + $pocket - $spent;
 $runway = $avgDay > 0 ? max(0, (int)floor($cash / $avgDay)) : null;
-$rate = q('SELECT SUM(earnings) / NULLIF(SUM(hours), 0) FROM work_logs WHERE worked = 1 AND earnings > 0')->fetchColumn();
+$rate = q('SELECT SUM(earnings) / NULLIF(SUM(hours), 0) FROM work_logs WHERE worked = 1 AND earnings > 0 AND job_id IN (SELECT id FROM jobs WHERE user_id = ' . ME . ')')->fetchColumn();
 
 // average spending on each weekday, counting days with nothing spent
 $weekSum = array_fill(0, 7, 0); $weekCount = array_fill(0, 7, 0);
@@ -83,11 +83,11 @@ foreach ($byMonth as $r) $saved[] = $running += $r['job'] + $r['other'];
 $year = (int)($_GET['year'] ?? date('Y'));
 if ($year < 2000 || $year > 2100) $year = (int)date('Y');
 $slots = array_fill(0, 36, ['in' => 0, 'out' => 0]);
-foreach (q("SELECT expense_date AS d, 'out' AS k, amount FROM expenses WHERE YEAR(expense_date) = ?
-            UNION ALL SELECT received_date, 'in', amount FROM pocket_money WHERE YEAR(received_date) = ?
-            UNION ALL SELECT received_date, 'in', amount FROM other_income WHERE YEAR(received_date) = ?
-            UNION ALL SELECT work_date, 'in', earnings FROM work_logs WHERE earnings > 0 AND YEAR(work_date) = ?
-            UNION ALL SELECT salary_month, 'in', amount FROM salaries WHERE YEAR(salary_month) = ?", array_fill(0, 5, $year)) as $r) {
+foreach (q("SELECT expense_date AS d, 'out' AS k, amount FROM expenses WHERE user_id = " . ME . " AND YEAR(expense_date) = ?
+            UNION ALL SELECT received_date, 'in', amount FROM pocket_money WHERE user_id = " . ME . " AND YEAR(received_date) = ?
+            UNION ALL SELECT received_date, 'in', amount FROM other_income WHERE user_id = " . ME . " AND YEAR(received_date) = ?
+            UNION ALL SELECT work_date, 'in', earnings FROM work_logs WHERE earnings > 0 AND job_id IN (SELECT id FROM jobs WHERE user_id = " . ME . ") AND YEAR(work_date) = ?
+            UNION ALL SELECT salary_month, 'in', amount FROM salaries WHERE job_id IN (SELECT id FROM jobs WHERE user_id = " . ME . ") AND YEAR(salary_month) = ?", array_fill(0, 5, $year)) as $r) {
     $slot = ((int)substr($r['d'], 5, 2) - 1) * 3 + min(2, intdiv((int)substr($r['d'], 8, 2) - 1, 10));
     $slots[$slot][$r['k']] += $r['amount'];
 }

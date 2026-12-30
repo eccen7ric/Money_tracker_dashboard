@@ -4,14 +4,14 @@ $cats = ['Travel', 'Food', 'Drink', 'Coffee', 'Snacks', 'Stationery', 'Other'];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     check_token();
     if (isset($_POST['delete'])) {
-        q('DELETE FROM expenses WHERE id = ?', [(int)$_POST['delete']]);
+        q('DELETE FROM expenses WHERE id = ? AND user_id = ?', [(int)$_POST['delete'], ME]);
     } elseif (is_numeric($_POST['amount'] ?? '') && $_POST['amount'] > 0 && in_array($_POST['category'] ?? '', $cats, true)) {
-        q('INSERT INTO expenses (expense_date, category, description, amount, money_time) VALUES (?,?,?,?,?)',
-          [valid_date($_POST['expense_date'] ?? ''), $_POST['category'], clean_text($_POST['description'] ?? '', 255), valid_money($_POST['amount']), valid_time($_POST['money_time'] ?? '')]);
+        q('INSERT INTO expenses (expense_date, category, description, amount, money_time, user_id) VALUES (?,?,?,?,?,?)',
+          [valid_date($_POST['expense_date'] ?? ''), $_POST['category'], clean_text($_POST['description'] ?? '', 255), valid_money($_POST['amount']), valid_time($_POST['money_time'] ?? ''), ME]);
     }
     header('Location: expenses.php'); exit;
 }
-$rows = q('SELECT * FROM expenses ORDER BY expense_date DESC, money_time DESC, id DESC')->fetchAll();
+$rows = q('SELECT * FROM expenses WHERE user_id = ' . ME . ' ORDER BY expense_date DESC, money_time DESC, id DESC')->fetchAll();
 $adding = isset($_GET['add']);
 page_start($adding ? 'Add expense' : 'Expenses');
 
@@ -67,7 +67,7 @@ foreach ($byCat as $name => $total): ?>
 <table><tr><th>Date</th><th>Time</th><th>Category</th><th>Description</th><th>Amount</th><th></th></tr>
 <?php foreach ($rows as $r): ?>
 <tr><td><?= day($r['expense_date']) ?></td><td><?= clock($r['money_time']) ?></td><td><?= h($r['category']) ?></td><td><?= h($r['description']) ?></td><td><?= rs($r['amount']) ?></td>
-<td><form method="post" onsubmit="return confirm('Delete this entry?')"><?= token() ?><button name="delete" value="<?= $r['id'] ?>">Delete</button></form></td></tr>
+<td><form method="post" data-confirm="Delete this entry?"><?= token() ?><button name="delete" value="<?= $r['id'] ?>">Delete</button></form></td></tr>
 <?php endforeach ?>
 </table>
 <?php endif ?>

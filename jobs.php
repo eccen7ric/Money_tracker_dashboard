@@ -15,14 +15,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $old = $p;
     } else {
         q('INSERT INTO jobs (role, employer, start_date, pay_type, hourly_rate, monthly_salary,
-                             default_entry_time, default_exit_time) VALUES (?,?,?,?,?,?,?,?)',
+                             default_entry_time, default_exit_time, user_id) VALUES (?,?,?,?,?,?,?,?,?)',
           [clean_text($p['role'] ?? '', 100, true), clean_text($p['employer'] ?? '', 100, true), valid_date($p['start_date'] ?? ''), $hourly ? 'hourly' : 'monthly',
            $hourly ? valid_money($pay) : null, $hourly ? null : valid_money($pay),
-           valid_time($p['default_entry_time'] ?? ''), valid_time($p['default_exit_time'] ?? '')]);
+           valid_time($p['default_entry_time'] ?? ''), valid_time($p['default_exit_time'] ?? ''), ME]);
         header('Location: jobs.php'); exit;
     }
 }
-$jobs = q('SELECT * FROM jobs ORDER BY start_date DESC')->fetchAll();
+$jobs = q('SELECT * FROM jobs WHERE user_id = ' . ME . ' ORDER BY start_date DESC')->fetchAll();
 $adding = isset($_GET['add']) || $error;
 page_start($adding ? 'Add job' : 'Jobs');
 

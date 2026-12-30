@@ -3,14 +3,14 @@ require 'db.php';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     check_token();
     if (isset($_POST['delete'])) {
-        q('DELETE FROM other_income WHERE id = ?', [(int)$_POST['delete']]);
+        q('DELETE FROM other_income WHERE id = ? AND user_id = ?', [(int)$_POST['delete'], ME]);
     } elseif (is_numeric($_POST['amount'] ?? '') && $_POST['amount'] > 0) {
-        q('INSERT INTO other_income (received_date, source, amount, money_time) VALUES (?,?,?,?)',
-          [valid_date($_POST['received_date'] ?? ''), clean_text($_POST['source'] ?? '', 255, true), valid_money($_POST['amount']), valid_time($_POST['money_time'] ?? '')]);
+        q('INSERT INTO other_income (received_date, source, amount, money_time, user_id) VALUES (?,?,?,?,?)',
+          [valid_date($_POST['received_date'] ?? ''), clean_text($_POST['source'] ?? '', 255, true), valid_money($_POST['amount']), valid_time($_POST['money_time'] ?? ''), ME]);
     }
     header('Location: savings.php'); exit;
 }
-$rows = q('SELECT * FROM other_income ORDER BY received_date DESC, money_time DESC, id DESC')->fetchAll();
+$rows = q('SELECT * FROM other_income WHERE user_id = ' . ME . ' ORDER BY received_date DESC, money_time DESC, id DESC')->fetchAll();
 $adding = isset($_GET['add']);
 page_start($adding ? 'Add other income' : 'Savings');
 
@@ -30,7 +30,7 @@ if ($adding): ?>
 // savings month by month: job earnings (all jobs) + other income
 $byMonth = [];
 $blank = ['job' => 0, 'other' => 0];
-foreach (q('SELECT id FROM jobs')->fetchAll() as $j) {
+foreach (q('SELECT id FROM jobs WHERE user_id = ' . ME)->fetchAll() as $j) {
     foreach (months($j['id']) as $m => $r) {
         $byMonth[$m] = $byMonth[$m] ?? $blank;
         $byMonth[$m]['job'] += $r['amount'];
@@ -75,7 +75,7 @@ $other = total($byMonth, 'other');
 <table><tr><th>Date</th><th>Time</th><th>Source</th><th>Amount</th><th></th></tr>
 <?php foreach ($rows as $r): ?>
 <tr><td><?= day($r['received_date']) ?></td><td><?= clock($r['money_time']) ?></td><td><?= h($r['source']) ?></td><td><?= rs($r['amount']) ?></td>
-<td><form method="post" onsubmit="return confirm('Delete this entry?')"><?= token() ?><button name="delete" value="<?= $r['id'] ?>">Delete</button></form></td></tr>
+<td><form method="post" data-confirm="Delete this entry?"><?= token() ?><button name="delete" value="<?= $r['id'] ?>">Delete</button></form></td></tr>
 <?php endforeach ?>
 </table>
 <?php endif ?>

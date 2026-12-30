@@ -3,13 +3,13 @@ require 'db.php';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     check_token();
     if (isset($_POST['delete'])) {
-        q('DELETE FROM pocket_money WHERE id = ?', [(int)$_POST['delete']]);
+        q('DELETE FROM pocket_money WHERE id = ? AND user_id = ?', [(int)$_POST['delete'], ME]);
     } elseif (is_numeric($_POST['amount'] ?? '') && $_POST['amount'] > 0) {
-        q('INSERT INTO pocket_money (received_date, amount, money_time) VALUES (?,?,?)', [valid_date($_POST['received_date'] ?? ''), valid_money($_POST['amount']), valid_time($_POST['money_time'] ?? '')]);
+        q('INSERT INTO pocket_money (received_date, amount, money_time, user_id) VALUES (?,?,?,?)', [valid_date($_POST['received_date'] ?? ''), valid_money($_POST['amount']), valid_time($_POST['money_time'] ?? ''), ME]);
     }
     header('Location: pocket.php'); exit;
 }
-$rows = q('SELECT * FROM pocket_money ORDER BY received_date DESC, money_time DESC, id DESC')->fetchAll();
+$rows = q('SELECT * FROM pocket_money WHERE user_id = ' . ME . ' ORDER BY received_date DESC, money_time DESC, id DESC')->fetchAll();
 $adding = isset($_GET['add']);
 page_start($adding ? 'Add pocket money' : 'Pocket money');
 
@@ -62,7 +62,7 @@ foreach ($byMonth as $m => $total): ?>
 <table><tr><th>Date</th><th>Time</th><th>Amount</th><th></th></tr>
 <?php foreach ($rows as $r): ?>
 <tr><td><?= day($r['received_date']) ?></td><td><?= clock($r['money_time']) ?></td><td><?= rs($r['amount']) ?></td>
-<td><form method="post" onsubmit="return confirm('Delete this entry?')"><?= token() ?><button name="delete" value="<?= $r['id'] ?>">Delete</button></form></td></tr>
+<td><form method="post" data-confirm="Delete this entry?"><?= token() ?><button name="delete" value="<?= $r['id'] ?>">Delete</button></form></td></tr>
 <?php endforeach ?>
 </table>
 <?php endif ?>
