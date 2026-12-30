@@ -73,7 +73,6 @@ document.querySelectorAll('input[type="time"]').forEach(input => {
 document.getElementById('search')?.addEventListener('input', e => {
   const text = e.target.value.trim().toLowerCase();
   document.querySelectorAll('tr:not(:first-child), .item').forEach(row => {
-    if (row.closest('.cal')) return;
     row.style.display = row.textContent.toLowerCase().includes(text) ? '' : 'none';
   });
 });

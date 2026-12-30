@@ -4,13 +4,15 @@ $job = get_job($_GET['id'] ?? 0);
 $id = $job['id'];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     check_token();
-    if (isset($_POST['end_date']) && $_POST['end_date'] !== '') {
-        q('UPDATE jobs SET end_date = ? WHERE id = ?', [$_POST['end_date'], $id]);
+    if (($_POST['end_date'] ?? '') !== '') {
+        $end = valid_date($_POST['end_date']);
+        if ($end < $job['start_date']) stop('The last working day cannot be before the start date.');
+        q('UPDATE jobs SET end_date = ? WHERE id = ?', [$end, $id]);
     }
-    if (!empty($_POST['month']) && is_numeric($_POST['amount'] ?? '')) {
+    if (($_POST['month'] ?? '') !== '' && ($_POST['amount'] ?? '') !== '') {
         q('INSERT INTO salaries (job_id, salary_month, amount) VALUES (?,?,?)
            ON DUPLICATE KEY UPDATE amount = VALUES(amount)',
-          [$id, $_POST['month'] . '-01', $_POST['amount']]);
+          [$id, valid_date($_POST['month'] . '-01'), valid_money($_POST['amount'])]);
     }
     header("Location: job.php?id=$id"); exit;
 }

@@ -7,7 +7,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         q('DELETE FROM expenses WHERE id = ?', [(int)$_POST['delete']]);
     } elseif (is_numeric($_POST['amount'] ?? '') && $_POST['amount'] > 0 && in_array($_POST['category'] ?? '', $cats, true)) {
         q('INSERT INTO expenses (expense_date, category, description, amount) VALUES (?,?,?,?)',
-          [$_POST['expense_date'], $_POST['category'], trim($_POST['description']), $_POST['amount']]);
+          [valid_date($_POST['expense_date'] ?? ''), $_POST['category'], clean_text($_POST['description'] ?? '', 255), valid_money($_POST['amount'])]);
     }
     header('Location: expenses.php'); exit;
 }

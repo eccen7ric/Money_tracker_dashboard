@@ -75,11 +75,6 @@ $weekAvg = array_map(function ($sum, $n) { return $n ? round($sum / $n, 2) : 0; 
 $running = 0; $saved = [];
 foreach ($byMonth as $r) $saved[] = $running += $r['job'] + $r['other'];
 
-$recent = q("SELECT expense_date AS d, category AS what, description AS note, -amount AS amount FROM expenses
-             UNION ALL SELECT received_date, 'Pocket money', '', amount FROM pocket_money
-             UNION ALL SELECT received_date, 'Other income', source, amount FROM other_income
-             ORDER BY d DESC LIMIT 8")->fetchAll();
-
 // dot chart: each month split in three, one dot column each
 $year = (int)($_GET['year'] ?? date('Y'));
 if ($year < 2000 || $year > 2100) $year = (int)date('Y');
@@ -260,7 +255,7 @@ addEventListener('load', () => { const w = document.querySelector('.year-wrap');
 </div>
 <div class="card"><h2>Savings growth</h2><canvas id="saved" height="80"></canvas></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="chart.umd.js"></script>
 <script>
 const months = <?= json_encode(array_keys($byMonth)) ?>;
 const data = <?= json_encode(array_values($byMonth)) ?>;

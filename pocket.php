@@ -5,7 +5,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['delete'])) {
         q('DELETE FROM pocket_money WHERE id = ?', [(int)$_POST['delete']]);
     } elseif (is_numeric($_POST['amount'] ?? '') && $_POST['amount'] > 0) {
-        q('INSERT INTO pocket_money (received_date, amount) VALUES (?,?)', [$_POST['received_date'], $_POST['amount']]);
+        q('INSERT INTO pocket_money (received_date, amount) VALUES (?,?)', [valid_date($_POST['received_date'] ?? ''), valid_money($_POST['amount'])]);
     }
     header('Location: pocket.php'); exit;
 }

@@ -15,11 +15,11 @@ $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     check_token();
-    $date = $_POST['work_date'];
-    $worked = $_POST['worked'] === '1' ? 1 : 0;
-    $in  = $worked ? ($_POST['entry_time'] ?: null) : null;
-    $out = $worked ? ($_POST['exit_time'] ?: null) : null;
-    $break = $worked ? max(0, (int)$_POST['break_minutes']) : 0;
+    $date = valid_date($_POST['work_date'] ?? '');
+    $worked = ($_POST['worked'] ?? '') === '1' ? 1 : 0;
+    $in  = $worked ? valid_time($_POST['entry_time'] ?? '') : null;
+    $out = $worked ? valid_time($_POST['exit_time'] ?? '') : null;
+    $break = $worked ? min(1440, max(0, (int)($_POST['break_minutes'] ?? 0))) : 0;
     if ($worked && (!$in || !$out)) {
         $error = 'Enter both the entry and exit time.';
     } else {
@@ -31,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                VALUES (?,?,?,?,?,?,?,?)
                ON DUPLICATE KEY UPDATE worked = VALUES(worked), entry_time = VALUES(entry_time),
                  exit_time = VALUES(exit_time), break_minutes = VALUES(break_minutes), note = VALUES(note)',
-              [$id, $date, $worked, $in, $out, $break, $rate, trim($_POST['note'])]);
+              [$id, $date, $worked, $in, $out, $break, $rate, clean_text($_POST['note'] ?? '', 255)]);
             header("Location: job.php?id=$id"); exit;
         } catch (PDOException $e) {
             $error = 'Could not save. Check the times and break.';

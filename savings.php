@@ -6,7 +6,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         q('DELETE FROM other_income WHERE id = ?', [(int)$_POST['delete']]);
     } elseif (is_numeric($_POST['amount'] ?? '') && $_POST['amount'] > 0) {
         q('INSERT INTO other_income (received_date, source, amount) VALUES (?,?,?)',
-          [$_POST['received_date'], trim($_POST['source']), $_POST['amount']]);
+          [valid_date($_POST['received_date'] ?? ''), clean_text($_POST['source'] ?? '', 255, true), valid_money($_POST['amount'])]);
     }
     header('Location: savings.php'); exit;
 }

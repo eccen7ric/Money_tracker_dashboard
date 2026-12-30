@@ -2,8 +2,8 @@
 require __DIR__ . '/config.php';   // your password lives here
 
 date_default_timezone_set('Asia/Kolkata');
-session_start();
-if (empty($_SESSION['token'])) $_SESSION['token'] = bin2hex(random_bytes(16));
+require __DIR__ . '/security.php';   // errors hidden, https, login, input checks
+require __DIR__ . '/backup.php';
 
 try {
     $db = new PDO('mysql:host=127.0.0.1;dbname=money;charset=utf8mb4', $DB_USER, $DB_PASS, [
@@ -11,28 +11,34 @@ try {
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     ]);
 } catch (PDOException $e) {
-    exit('Cannot connect to MySQL. Check the password in db.php. ' . htmlspecialchars($e->getMessage()));
+    error_log($e->getMessage());
+    stop('Cannot connect to the database. Check that MySQL is running and the settings in config.php.', 500);
 }
 
-// made automatically the first time; holds income other than jobs and pocket money
-$db->exec('CREATE TABLE IF NOT EXISTS other_income (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    received_date DATE NOT NULL,
-    source VARCHAR(255) NOT NULL,
-    amount DECIMAL(10,2) NOT NULL
-)');
+// made automatically the first time (before you switch to the limited database user)
+$tables = [
+    'other_income' => 'id INT AUTO_INCREMENT PRIMARY KEY, received_date DATE NOT NULL, source VARCHAR(255) NOT NULL, amount DECIMAL(10,2) NOT NULL',
+    'app_login'    => 'id TINYINT PRIMARY KEY, hash VARCHAR(255) NOT NULL, fails INT NOT NULL DEFAULT 0, locked_until INT NOT NULL DEFAULT 0',
+];
+foreach ($tables as $name => $columns) {
+    if (!$db->query("SHOW TABLES LIKE '$name'")->fetch()) $db->exec("CREATE TABLE $name ($columns)");
+}
+if (!defined('NO_LOGIN')) {
+    require_login();
+    $backupOk = backup_daily($db);
+}
 
 function q($sql, $args = []) { global $db; $s = $db->prepare($sql); $s->execute($args); return $s; }
-function h($v) { return htmlspecialchars((string)$v); }
+function h($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 function rs($v) { return $v === null ? '-' : '₹' . number_format((float)$v, 2); }
 function day($d) { return date('d M Y', strtotime($d)); }
 function token() { return '<input type="hidden" name="token" value="' . $_SESSION['token'] . '">'; }
 function check_token() {
-    if (!hash_equals($_SESSION['token'], $_POST['token'] ?? '')) exit('Page expired. Go back and reload.');
+    if (!hash_equals($_SESSION['token'], $_POST['token'] ?? '')) stop('Page expired. Go back and reload.', 403);
 }
 function get_job($id) {
     $job = q('SELECT * FROM jobs WHERE id = ?', [(int)$id])->fetch();
-    if (!$job) exit('Job not found. <a href="jobs.php">Back to jobs</a>');
+    if (!$job) stop('Job not found.', 404);
     return $job;
 }
 
@@ -78,6 +84,9 @@ function page_start($title) {
   <?php endforeach ?></nav>
   <div class="nav-title">Other</div>
   <nav><a href="index.php#analytics"><i>▥</i>Analytics</a><a href="index.php#calendar"><i>▧</i>Work calendar</a></nav>
+  <form method="post" action="login.php" class="logout"><?= token() ?><button class="ghost" name="logout" value="1">Log out</button></form>
+  <?php global $backupOk; ?>
+  <small class="backup<?= $backupOk ? '' : ' err' ?>" title="<?= h(backup_folder()) ?>"><?= $backupOk ? 'Backed up today' : 'Backup failed: see the PHP error log' ?></small>
 </aside>
 <div class="content">
 <header>

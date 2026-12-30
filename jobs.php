@@ -16,9 +16,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         q('INSERT INTO jobs (role, employer, start_date, pay_type, hourly_rate, monthly_salary,
                              default_entry_time, default_exit_time) VALUES (?,?,?,?,?,?,?,?)',
-          [$p['role'], $p['employer'], $p['start_date'], $hourly ? 'hourly' : 'monthly',
-           $hourly ? $pay : null, $hourly ? null : $pay,
-           ($p['default_entry_time'] ?? '') ?: null, ($p['default_exit_time'] ?? '') ?: null]);
+          [clean_text($p['role'] ?? '', 100, true), clean_text($p['employer'] ?? '', 100, true), valid_date($p['start_date'] ?? ''), $hourly ? 'hourly' : 'monthly',
+           $hourly ? valid_money($pay) : null, $hourly ? null : valid_money($pay),
+           valid_time($p['default_entry_time'] ?? ''), valid_time($p['default_exit_time'] ?? '')]);
         header('Location: jobs.php'); exit;
     }
 }
