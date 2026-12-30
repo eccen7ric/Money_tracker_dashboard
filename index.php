@@ -48,8 +48,12 @@ $spentBetween = function ($from, $to) {
 };
 $mtd = $spentBetween("$thisM-01", $now->format('Y-m-d'));
 // same number of days last month, so the comparison is fair
-$prevMtd = $spentBetween("$lastM-01", sprintf('%s-%02d', $lastM, min($dayNo, (int)$lastStart->format('t'))));
+// on the last day of a month, compare with the whole of last month (so Jan 29-31 are not left out after February)
+$prevDay = $now->format('j') === $now->format('t') ? (int)$lastStart->format('t') : min($dayNo, (int)$lastStart->format('t'));
+$prevMtd = $spentBetween("$lastM-01", sprintf('%s-%02d', $lastM, $prevDay));
 $projected = $mtd / $dayNo * (int)$now->format('t');
+// December 2026 is the first month to compare against, so comparisons start in January 2027
+$canCompare = $lastM >= '2026-12';
 $net = $cur['job'] + $cur['pocket'] + $cur['other'] - $cur['spent'];
 
 // daily spending over the last 30 days (fewer if you started recently)
@@ -90,16 +94,13 @@ foreach (q("SELECT expense_date AS d, 'out' AS k, amount FROM expenses WHERE YEA
 $top = max(1, max(array_column($slots, 'in')), max(array_column($slots, 'out')));
 $step = $top / 10;   // value of one dot
 
-$incoming = q("SELECT received_date AS d, 'Pocket money' AS what, '' AS note, amount FROM pocket_money
-               UNION ALL SELECT received_date, 'Other income', source, amount FROM other_income
-               UNION ALL SELECT work_date, 'Job earnings', '', earnings FROM work_logs WHERE earnings > 0
-               UNION ALL SELECT salary_month, 'Salary', '', amount FROM salaries
-               ORDER BY d DESC LIMIT 6")->fetchAll();
-$outgoing = q('SELECT expense_date AS d, category AS what, description AS note, amount FROM expenses ORDER BY expense_date DESC, id DESC LIMIT 6')->fetchAll();
+$all = ledger();
+$incoming = array_slice(array_filter($all, fn($r) => $r['kind'] === 'in'), 0, 6);
+$outgoing = array_slice(array_filter($all, fn($r) => $r['kind'] === 'out'), 0, 6);
 
 $moneyIn = $cur['job'] + $cur['pocket'] + $cur['other'];
 $usedPct = $moneyIn > 0 ? (int)round($cur['spent'] / $moneyIn * 100) : 0;
-$change = fn($a, $b) => $b > 0 ? (int)round(($a - $b) / $b * 100) : null;
+$change = fn($a, $b) => $b > 0 ? round(($a - $b) / $b * 100, 1) : null;
 $badge = function ($pct, $upIsGood) {
     if ($pct === null) return '<span class="badge">New</span>';
     $good = $pct == 0 || ($pct > 0) === $upIsGood;
@@ -135,14 +136,14 @@ page_start('Dashboard');
   <div class="card">
     <h2>Job earnings <a class="round" href="jobs.php" aria-label="Open jobs">↗</a></h2>
     <div class="split">
-      <div><?= $badge($change($cur['job'], $prev['job']), true) ?><div class="big"><?= rs($cur['job']) ?></div><div class="mute">vs last month</div></div>
+      <div><?= $badge($change($cur['job'], $canCompare ? $prev['job'] : 0), true) ?><div class="big"><?= rs($cur['job']) ?></div><div class="mute"><?= $canCompare ? 'vs last month' : 'Comparison starts in January' ?></div></div>
       <div class="mini"><?php $mx = max(1, max($mini)); foreach ($mini as $m => $v): ?><i style="height:<?= max(6, round(60 * $v / $mx)) ?>px" title="<?= $m . ' · ' . rs($v) ?>"></i><?php endforeach ?></div>
     </div>
   </div>
   <div class="card">
     <h2>Spent <a class="round" href="expenses.php" aria-label="Open expenses">↗</a></h2>
     <div class="split">
-      <div><?= $badge($change($mtd, $prevMtd), false) ?><div class="big"><?= rs($mtd) ?></div><div class="mute">vs same days last month</div></div>
+      <div><?= $badge($change($mtd, $canCompare ? $prevMtd : 0), false) ?><div class="big"><?= rs($mtd) ?></div><div class="mute"><?= $canCompare ? 'vs ' . rs($prevMtd) . ' in the same days last month' : 'Comparison starts in January' ?></div></div>
       <div class="donut" style="--p:<?= min(100, $usedPct) ?>" title="Share of this month's money in that you spent"><span><?= $usedPct ?>%</span></div>
     </div>
   </div>
@@ -167,7 +168,7 @@ page_start('Dashboard');
     <p class="key mute"><i></i> Spent <i class="pale"></i> Money in</p>
   </div>
   <div class="card history">
-    <h2>Money history</h2>
+    <h2>Money history <a href="transactions.php" style="font-size:12px;font-weight:500">See all</a></h2>
     <input type="radio" name="tab" id="tab-in" checked><input type="radio" name="tab" id="tab-out">
     <div class="tabs"><label for="tab-in">Money in</label><label for="tab-out">Spent</label></div>
     <?php foreach (['in' => $incoming, 'out' => $outgoing] as $k => $list): ?>
@@ -176,7 +177,7 @@ page_start('Dashboard');
       foreach ($list as $r): ?>
       <div class="item"><span class="avatar"><?= h(substr($r['what'], 0, 1)) ?></span>
         <span><b><?= h($r['what']) ?></b><small><?= h($r['note'] !== '' ? $r['note'] : day($r['d'])) ?></small></span>
-        <span class="amount"><?= rs($r['amount']) ?><small><?= date('d M', strtotime($r['d'])) ?></small></span></div>
+        <span class="amount"><?= rs($r['amount']) ?><small><?= date('d M', strtotime($r['d'])) . ($r['t'] ? ', ' . clock($r['t']) : '') ?></small></span></div>
       <?php endforeach ?>
     </div>
     <?php endforeach ?>

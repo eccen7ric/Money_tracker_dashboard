@@ -28,10 +28,34 @@ if (!defined('NO_LOGIN')) {
     $backupOk = backup_daily($db);
 }
 
+// one-time update: a time column for money entries
+$update = [];
+foreach (['expenses', 'pocket_money', 'other_income'] as $t) {
+    if (!$db->query("SHOW COLUMNS FROM $t LIKE 'money_time'")->fetch()) $update[$t] = "ALTER TABLE money.$t ADD COLUMN money_time TIME NULL;";
+}
+if ($update && !defined('NO_LOGIN')) {
+    try {
+        foreach (array_keys($update) as $t) $db->exec("ALTER TABLE $t ADD COLUMN money_time TIME NULL");
+    } catch (PDOException $e) {   // the limited database user may not change tables
+        http_response_code(500);
+        exit('<h2>One-time update needed</h2><p>In phpMyAdmin, log in as root, open the SQL tab, paste this, click Go, then refresh this page.</p><pre>' . implode("\n", $update) . '</pre>');
+    }
+}
+
 function q($sql, $args = []) { global $db; $s = $db->prepare($sql); $s->execute($args); return $s; }
 function h($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 function rs($v) { return $v === null ? '-' : '₹' . number_format((float)$v, 2); }
 function day($d) { return date('d M Y', strtotime($d)); }
+function clock($t) { return $t ? date('g:i A', strtotime($t)) : ''; }
+// every movement of money, newest first: d=date, t=time, kind=in or out
+function ledger() {
+    return q("SELECT expense_date AS d, money_time AS t, category AS what, description AS note, amount, 'out' AS kind FROM expenses
+              UNION ALL SELECT received_date, money_time, 'Pocket money', '', amount, 'in' FROM pocket_money
+              UNION ALL SELECT received_date, money_time, 'Other income', source, amount, 'in' FROM other_income
+              UNION ALL SELECT work_date, exit_time, 'Job earnings', '', earnings, 'in' FROM work_logs WHERE earnings > 0
+              UNION ALL SELECT salary_month, NULL, 'Salary', '', amount, 'in' FROM salaries
+              ORDER BY d DESC, t DESC")->fetchAll();
+}
 function token() { return '<input type="hidden" name="token" value="' . $_SESSION['token'] . '">'; }
 function check_token() {
     if (!hash_equals($_SESSION['token'], $_POST['token'] ?? '')) stop('Page expired. Go back and reload.', 403);
@@ -62,11 +86,9 @@ function total($months, $key) { return array_sum(array_column($months, $key)); }
 
 function page_start($title) {
     $here = basename($_SERVER['SCRIPT_NAME']);
-    $count = fn($t) => (int)q("SELECT COUNT(*) FROM $t")->fetchColumn();
     $menu = [
-        'index.php' => ['Dashboard', '▦', null], 'jobs.php' => ['Jobs', '▣', $count('jobs')], 'log.php' => ['Work log', '◷', null],
-        'expenses.php' => ['Expenses', '▤', $count('expenses')], 'pocket.php' => ['Pocket money', '◈', $count('pocket_money')],
-        'savings.php' => ['Savings', '◎', null],
+        'index.php' => ['Dashboard', '▦'], 'jobs.php' => ['Jobs', '▣'], 'log.php' => ['Work log', '◷'],
+        'expenses.php' => ['Expenses', '▤'], 'pocket.php' => ['Pocket money', '◈'], 'savings.php' => ['Savings', '◎'], 'transactions.php' => ['Transactions', '⇄'],
     ];
     $active = $here === 'job.php' ? 'jobs.php' : $here; ?>
 <!DOCTYPE html>
@@ -79,8 +101,8 @@ function page_start($title) {
 <aside>
   <div class="brand"><img src="logo.png" alt="Logo"><div>My Money<small>Personal tracker</small></div></div>
   <div class="nav-title">Main menu</div>
-  <nav><?php foreach ($menu as $url => [$name, $icon, $n]): ?>
-    <a href="<?= $url ?>"<?= $url === $active ? ' class="on"' : '' ?>><i><?= $icon ?></i><?= $name ?><?php if ($n !== null) echo "<em>$n</em>"; ?></a>
+  <nav><?php foreach ($menu as $url => [$name, $icon]): ?>
+    <a href="<?= $url ?>"<?= $url === $active ? ' class="on"' : '' ?>><i><?= $icon ?></i><?= $name ?></a>
   <?php endforeach ?></nav>
   <div class="nav-title">Other</div>
   <nav><a href="index.php#analytics"><i>▥</i>Analytics</a><a href="index.php#calendar"><i>▧</i>Work calendar</a></nav>

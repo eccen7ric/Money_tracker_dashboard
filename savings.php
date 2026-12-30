@@ -5,12 +5,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['delete'])) {
         q('DELETE FROM other_income WHERE id = ?', [(int)$_POST['delete']]);
     } elseif (is_numeric($_POST['amount'] ?? '') && $_POST['amount'] > 0) {
-        q('INSERT INTO other_income (received_date, source, amount) VALUES (?,?,?)',
-          [valid_date($_POST['received_date'] ?? ''), clean_text($_POST['source'] ?? '', 255, true), valid_money($_POST['amount'])]);
+        q('INSERT INTO other_income (received_date, source, amount, money_time) VALUES (?,?,?,?)',
+          [valid_date($_POST['received_date'] ?? ''), clean_text($_POST['source'] ?? '', 255, true), valid_money($_POST['amount']), valid_time($_POST['money_time'] ?? '')]);
     }
     header('Location: savings.php'); exit;
 }
-$rows = q('SELECT * FROM other_income ORDER BY received_date DESC, id DESC')->fetchAll();
+$rows = q('SELECT * FROM other_income ORDER BY received_date DESC, money_time DESC, id DESC')->fetchAll();
 $adding = isset($_GET['add']);
 page_start($adding ? 'Add other income' : 'Savings');
 
@@ -19,6 +19,7 @@ if ($adding): ?>
 <h1>Add other income</h1>
 <form class="card" method="post"><?= token() ?>
   <label>Date received <input type="date" name="received_date" required value="<?= date('Y-m-d') ?>"></label>
+  <label>Time <input type="time" name="money_time" value="<?= date('H:i') ?>"></label>
   <label>Source <input name="source" maxlength="255" required></label>
   <label>Amount <input type="number" step="0.01" min="0.01" name="amount" required></label>
   <button>Save</button>
@@ -71,9 +72,9 @@ $other = total($byMonth, 'other');
 <?php if (!$rows): ?>
 <p class="mute">No other income yet.</p>
 <?php else: ?>
-<table><tr><th>Date</th><th>Source</th><th>Amount</th><th></th></tr>
+<table><tr><th>Date</th><th>Time</th><th>Source</th><th>Amount</th><th></th></tr>
 <?php foreach ($rows as $r): ?>
-<tr><td><?= day($r['received_date']) ?></td><td><?= h($r['source']) ?></td><td><?= rs($r['amount']) ?></td>
+<tr><td><?= day($r['received_date']) ?></td><td><?= clock($r['money_time']) ?></td><td><?= h($r['source']) ?></td><td><?= rs($r['amount']) ?></td>
 <td><form method="post" onsubmit="return confirm('Delete this entry?')"><?= token() ?><button name="delete" value="<?= $r['id'] ?>">Delete</button></form></td></tr>
 <?php endforeach ?>
 </table>

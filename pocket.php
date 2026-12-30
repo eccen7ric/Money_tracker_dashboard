@@ -5,11 +5,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['delete'])) {
         q('DELETE FROM pocket_money WHERE id = ?', [(int)$_POST['delete']]);
     } elseif (is_numeric($_POST['amount'] ?? '') && $_POST['amount'] > 0) {
-        q('INSERT INTO pocket_money (received_date, amount) VALUES (?,?)', [valid_date($_POST['received_date'] ?? ''), valid_money($_POST['amount'])]);
+        q('INSERT INTO pocket_money (received_date, amount, money_time) VALUES (?,?,?)', [valid_date($_POST['received_date'] ?? ''), valid_money($_POST['amount']), valid_time($_POST['money_time'] ?? '')]);
     }
     header('Location: pocket.php'); exit;
 }
-$rows = q('SELECT * FROM pocket_money ORDER BY received_date DESC, id DESC')->fetchAll();
+$rows = q('SELECT * FROM pocket_money ORDER BY received_date DESC, money_time DESC, id DESC')->fetchAll();
 $adding = isset($_GET['add']);
 page_start($adding ? 'Add pocket money' : 'Pocket money');
 
@@ -18,6 +18,7 @@ if ($adding): ?>
 <h1>Add pocket money</h1>
 <form class="card" method="post"><?= token() ?>
   <label>Date received <input type="date" name="received_date" required value="<?= date('Y-m-d') ?>"></label>
+  <label>Time <input type="time" name="money_time" value="<?= date('H:i') ?>"></label>
   <label>Amount <input type="number" step="0.01" min="0.01" name="amount" required></label>
   <button>Save</button>
   <a class="btn ghost" href="pocket.php">Cancel</a>
@@ -58,9 +59,9 @@ foreach ($byMonth as $m => $total): ?>
 <?php if (!$rows): ?>
 <p class="mute">No pocket money yet.</p>
 <?php else: ?>
-<table><tr><th>Date</th><th>Amount</th><th></th></tr>
+<table><tr><th>Date</th><th>Time</th><th>Amount</th><th></th></tr>
 <?php foreach ($rows as $r): ?>
-<tr><td><?= day($r['received_date']) ?></td><td><?= rs($r['amount']) ?></td>
+<tr><td><?= day($r['received_date']) ?></td><td><?= clock($r['money_time']) ?></td><td><?= rs($r['amount']) ?></td>
 <td><form method="post" onsubmit="return confirm('Delete this entry?')"><?= token() ?><button name="delete" value="<?= $r['id'] ?>">Delete</button></form></td></tr>
 <?php endforeach ?>
 </table>

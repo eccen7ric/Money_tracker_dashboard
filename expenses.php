@@ -6,12 +6,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['delete'])) {
         q('DELETE FROM expenses WHERE id = ?', [(int)$_POST['delete']]);
     } elseif (is_numeric($_POST['amount'] ?? '') && $_POST['amount'] > 0 && in_array($_POST['category'] ?? '', $cats, true)) {
-        q('INSERT INTO expenses (expense_date, category, description, amount) VALUES (?,?,?,?)',
-          [valid_date($_POST['expense_date'] ?? ''), $_POST['category'], clean_text($_POST['description'] ?? '', 255), valid_money($_POST['amount'])]);
+        q('INSERT INTO expenses (expense_date, category, description, amount, money_time) VALUES (?,?,?,?,?)',
+          [valid_date($_POST['expense_date'] ?? ''), $_POST['category'], clean_text($_POST['description'] ?? '', 255), valid_money($_POST['amount']), valid_time($_POST['money_time'] ?? '')]);
     }
     header('Location: expenses.php'); exit;
 }
-$rows = q('SELECT * FROM expenses ORDER BY expense_date DESC, id DESC')->fetchAll();
+$rows = q('SELECT * FROM expenses ORDER BY expense_date DESC, money_time DESC, id DESC')->fetchAll();
 $adding = isset($_GET['add']);
 page_start($adding ? 'Add expense' : 'Expenses');
 
@@ -20,6 +20,7 @@ if ($adding): ?>
 <h1>Add expense</h1>
 <form class="card" method="post"><?= token() ?>
   <label>Date <input type="date" name="expense_date" required value="<?= date('Y-m-d') ?>"></label>
+  <label>Time <input type="time" name="money_time" value="<?= date('H:i') ?>"></label>
   <label>Category <select name="category"><?php foreach ($cats as $c) echo "<option>$c</option>"; ?></select></label>
   <label>Description <input name="description" maxlength="255"></label>
   <label>Amount <input type="number" step="0.01" min="0.01" name="amount" required></label>
@@ -63,9 +64,9 @@ foreach ($byCat as $name => $total): ?>
 <?php if (!$rows): ?>
 <p class="mute">No expenses yet.</p>
 <?php else: ?>
-<table><tr><th>Date</th><th>Category</th><th>Description</th><th>Amount</th><th></th></tr>
+<table><tr><th>Date</th><th>Time</th><th>Category</th><th>Description</th><th>Amount</th><th></th></tr>
 <?php foreach ($rows as $r): ?>
-<tr><td><?= day($r['expense_date']) ?></td><td><?= h($r['category']) ?></td><td><?= h($r['description']) ?></td><td><?= rs($r['amount']) ?></td>
+<tr><td><?= day($r['expense_date']) ?></td><td><?= clock($r['money_time']) ?></td><td><?= h($r['category']) ?></td><td><?= h($r['description']) ?></td><td><?= rs($r['amount']) ?></td>
 <td><form method="post" onsubmit="return confirm('Delete this entry?')"><?= token() ?><button name="delete" value="<?= $r['id'] ?>">Delete</button></form></td></tr>
 <?php endforeach ?>
 </table>

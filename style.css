@@ -14,7 +14,6 @@ nav a{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:10
 nav a i{font-style:normal;width:16px;text-align:center}
 nav a:hover{background:#f6f4f3;color:var(--ink)}
 nav a.on{background:var(--orange);color:#fff;box-shadow:0 6px 14px rgba(249,122,47,.3)}
-nav em{margin-left:auto;font-style:normal;font-size:11px;background:var(--soft);color:var(--orange);border-radius:6px;padding:0 6px}
 header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 20px;border-bottom:1px solid var(--line);background:#fff;border-radius:0 22px 0 0}
 header>div{margin-right:auto}
 header input{width:260px;max-width:100%}
@@ -126,3 +125,6 @@ i.pale{background:var(--soft)}
 .signin{max-width:340px;margin:8vh auto;text-align:center}
 .signin img{width:72px;height:72px;border-radius:50%}
 .signin h1{margin:8px 0 14px}.signin label{text-align:left}.signin button{width:100%}
+
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}.filters .btn{margin:0}
+.day{font-size:12px;font-weight:600;color:var(--mute);margin:14px 0 2px}.day:first-child{margin-top:0}
