@@ -98,6 +98,25 @@ function months($jobId) {
 }
 function total($months, $key) { return array_sum(array_column($months, $key)); }
 
+// compact bar graph with a round-number scale; $data is label => amount
+function bar_graph($data) {
+    $max = max($data);
+    $room = 2 * $max;   // the scale goes to about twice the biggest amount, so its bar stops near the middle
+    // gap between scale marks: 1, 2, 2.5 or 5 times a power of ten
+    $base = pow(10, floor(log10(max($room / 4, 1))));
+    foreach ([1, 2, 2.5, 5, 10] as $n) if (($step = $n * $base) >= $room / 4) break;
+    $top = $step * ceil($room / $step);
+    $marks = (int)round($top / $step);
+    echo '<div class="graph" style="--marks:' . $marks . '">';
+    foreach ($data as $label => $value) {
+        echo '<span class="name">' . h($label) . '</span><span class="track"><span class="bar" style="width:' . round(100 * $value / $top, 2)
+            . '%" title="' . h($label . ' · ' . rs($value)) . '"></span></span><span class="value">' . rs($value) . '</span>';
+    }
+    echo '<span></span><span class="scale">';
+    for ($i = 0; $i <= $marks; $i++) echo '<i style="left:' . round(100 * $i / $marks, 2) . '%">₹' . number_format($i * $step, $step == floor($step) ? 0 : 1) . '</i>';
+    echo '</span><span></span></div>';
+}
+
 function page_start($title) {
     $here = basename($_SERVER['SCRIPT_NAME']);
     $menu = [
@@ -105,6 +124,8 @@ function page_start($title) {
         'expenses.php' => ['Expenses', '▤'], 'pocket.php' => ['Pocket money', '◈'], 'savings.php' => ['Savings', '◎'], 'transactions.php' => ['Transactions', '⇄'],
     ];
     if (OWNER) $menu['invite.php'] = ['Invite', '✚'];
+    // no current job, nothing to log
+    if (!q('SELECT 1 FROM jobs WHERE end_date IS NULL AND user_id = ?', [ME])->fetch()) unset($menu['log.php']);
     $active = $here === 'job.php' ? 'jobs.php' : $here; ?>
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
@@ -114,7 +135,9 @@ function page_start($title) {
 <link rel="stylesheet" href="style.css?v=<?= filemtime(__DIR__ . '/style.css') ?>"></head><body>
 <div class="app">
 <aside>
-  <div class="brand"><img src="logo.png" alt="Logo"><div>My Money<small><?= h($GLOBALS['account']['username']) ?></small></div></div>
+  <div class="brand"><img src="logo.png" alt="Logo"><div>My Money<small><?= h($GLOBALS['account']['username']) ?></small></div>
+    <button type="button" class="burger" aria-label="Menu" aria-expanded="false" aria-controls="drawer"><span></span><span></span><span></span></button></div>
+  <div class="drawer" id="drawer">
   <div class="nav-title">Main menu</div>
   <nav><?php foreach ($menu as $url => [$name, $icon]): ?>
     <a href="<?= $url ?>"<?= $url === $active ? ' class="on"' : '' ?>><i><?= $icon ?></i><?= $name ?></a>
@@ -124,6 +147,7 @@ function page_start($title) {
   <form method="post" action="login.php" class="logout"><?= token() ?><button class="ghost" name="logout" value="1">Log out</button></form>
   <?php global $backupOk; ?>
   <?php if (OWNER): ?><small class="backup<?= $backupOk ? '' : ' err' ?>" title="<?= h(backup_folder()) ?>"><?= $backupOk ? 'Backed up today' : 'Backup failed: see the PHP error log' ?></small><?php endif ?>
+  </div>
 </aside>
 <div class="content">
 <header>

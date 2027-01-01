@@ -108,6 +108,18 @@
     box.showModal();
   }
 
+  // phone menu: the three lines open and close it; tapping elsewhere closes it
+  function menu(open) {
+    const aside = document.querySelector('aside');
+    aside?.classList.toggle('open', open);
+    aside?.querySelector('.burger')?.setAttribute('aria-expanded', open);
+  }
+  document.addEventListener('click', e => {
+    if (e.target.closest('.burger')) menu(!document.querySelector('aside').classList.contains('open'));
+    else if (!e.target.closest('aside') || e.target.closest('aside a')) menu(false);
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') menu(false); });
+
   // saving and deleting
   document.addEventListener('submit', async e => {
     const form = e.target;

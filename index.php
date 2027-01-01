@@ -121,7 +121,7 @@ page_start('Dashboard');
 </div>
 <div class="actions">
   <details class="menu"><summary class="btn dark">New entry ▾</summary><div>
-    <a href="expenses.php?add=1">Expense</a><a href="log.php">Work log</a><a href="pocket.php?add=1">Pocket money</a><a href="savings.php?add=1">Other income</a>
+    <a href="expenses.php?add=1">Expense</a><?php if (in_array(null, array_column($jobs, 'end_date'), true)): ?><a href="log.php">Work log</a><?php endif ?><a href="pocket.php?add=1">Pocket money</a><a href="savings.php?add=1">Other income</a>
   </div></details>
   <a class="btn ghost" href="jobs.php?add=1">+ Add job</a>
 </div>

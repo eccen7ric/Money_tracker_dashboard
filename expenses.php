@@ -55,10 +55,7 @@ $maxCat = $byCat ? max($byCat) : 1;
 </div>
 <div class="card"><h2>By category</h2>
 <?php if (!$byCat) echo '<p class="mute">Nothing spent yet.</p>';
-foreach ($byCat as $name => $total): ?>
-  <div class="mute" style="margin-top:10px"><?= h($name) ?> · <?= rs($total) ?></div>
-  <div class="bar" style="width:<?= max(2, round(100 * $total / $maxCat)) ?>%"></div>
-<?php endforeach ?>
+else bar_graph($byCat); ?>
 </div>
 <div class="card"><h2>Entries</h2>
 <?php if (!$rows): ?>

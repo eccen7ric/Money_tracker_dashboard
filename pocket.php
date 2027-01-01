@@ -50,10 +50,11 @@ $maxMonth = $byMonth ? max($byMonth) : 1;
 </div>
 <div class="card"><h2>By month</h2>
 <?php if (!$byMonth) echo '<p class="mute">Nothing received yet.</p>';
-foreach ($byMonth as $m => $total): ?>
-  <div class="mute" style="margin-top:10px"><?= date('M Y', strtotime($m . '-01')) ?> · <?= rs($total) ?></div>
-  <div class="bar" style="width:<?= max(2, round(100 * $total / $maxMonth)) ?>%"></div>
-<?php endforeach ?>
+else {
+    $months = [];
+    foreach ($byMonth as $m => $total) $months[date('M Y', strtotime($m . '-01'))] = $total;
+    bar_graph($months);
+} ?>
 </div>
 <div class="card"><h2>Entries</h2>
 <?php if (!$rows): ?>
