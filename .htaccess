@@ -1,5 +1,6 @@
+DirectoryIndex index.php
 # Apache only (XAMPP, WAMP): no file listing, and private files cannot be opened in a browser
 Options -Indexes
-<FilesMatch "(^\.|\.(sql|log|bak|md|part)$|^(config|db|security|backup)\.php$)">
+<FilesMatch "(^\.|\.(sql|log|bak|md|part)$|^(config|db|security|backup|botguard)\.php$)">
   Require all denied
 </FilesMatch>

@@ -172,3 +172,6 @@ main.entering{animation:enter .45s cubic-bezier(.2,.7,.2,1) both}
 .graph .scale i{position:absolute;top:2px;translate:-50% 0;font-style:normal;white-space:nowrap}
 .graph .scale i:first-child{translate:0 0}.graph .scale i:last-child{translate:-100% 0}
 @media(max-width:500px){.graph .scale i:nth-child(even):not(:last-child){display:none}}
+
+/* hidden box that catches bots */
+.trap{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
