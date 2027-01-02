@@ -148,3 +148,6 @@
     if (location.pathname + location.search !== shown) go(location.href, false);
   });
 })();
+
+// lets iPhones show the pressed look when something is touched
+document.addEventListener('touchstart', () => {}, {passive: true});

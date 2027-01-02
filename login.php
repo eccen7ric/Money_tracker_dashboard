@@ -11,6 +11,7 @@ function enter($id) {
     session_regenerate_id(true);
     $_SESSION['user'] = (int)$id;
     $_SESSION['seen'] = time();
+    $_SESSION['welcome'] = 1;   // show the loading screen once
     header('Location: index.php'); exit;
 }
 

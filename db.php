@@ -117,6 +117,33 @@ function bar_graph($data) {
     echo '</span><span></span></div>';
 }
 
+// grey placeholder of the dashboard, shown once after logging in while the page loads
+function skeleton() { ?>
+<div class="skeleton" role="status" aria-label="Opening your money">
+  <div class="sk-side"><i class="sk sk-brand"></i><?= str_repeat('<i class="sk"></i>', 8) ?></div>
+  <div class="sk-main">
+    <i class="sk sk-head"></i><i class="sk sk-title"></i>
+    <div class="sk-row"><i class="sk"></i><i class="sk"></i><i class="sk"></i></div>
+    <div class="sk-row two"><i class="sk"></i><i class="sk"></i></div>
+    <i class="sk sk-wide"></i>
+  </div>
+</div>
+<script>
+(() => {
+  const screen = document.querySelector('.skeleton'), start = Date.now();
+  let gone = false;
+  function hide() {
+    if (gone) return;
+    gone = true;
+    setTimeout(() => { screen.classList.add('done'); setTimeout(() => screen.remove(), 450); },
+               Math.max(0, 1100 - (Date.now() - start)));   // stay long enough to be seen
+  }
+  addEventListener('load', hide);
+  setTimeout(hide, 5000);   // never stay stuck on a slow connection
+})();
+</script>
+<?php }
+
 function page_start($title) {
     $here = basename($_SERVER['SCRIPT_NAME']);
     $menu = [
@@ -130,9 +157,13 @@ function page_start($title) {
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#f97a2f">
+<link rel="apple-touch-icon" href="icon-192.png">
 <title><?= h($title) ?></title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='32' fill='%23f97a2f'/%3E%3Cpath d='M20 17h26M20 27h26M25 17c18 0 18 21 0 21h-5l18 15' fill='none' stroke='white' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css?v=<?= filemtime(__DIR__ . '/style.css') ?>"></head><body>
+<?php if (!empty($_SESSION['welcome'])) { unset($_SESSION['welcome']); skeleton(); } ?>
 <div class="app">
 <aside>
   <div class="brand"><img src="logo.png" alt="Logo"><div>My Money<small><?= h($GLOBALS['account']['username']) ?></small></div>

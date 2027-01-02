@@ -175,3 +175,40 @@ main.entering{animation:enter .45s cubic-bezier(.2,.7,.2,1) both}
 
 /* hidden box that catches bots */
 .trap{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+
+/* loading screen after login */
+.skeleton{position:fixed;inset:0;z-index:50;display:grid;grid-template-columns:220px minmax(0,1fr);gap:20px;padding:20px;background:#fff;overflow:hidden;transition:opacity .4s}
+.skeleton.done{opacity:0;pointer-events:none}
+.sk{display:block;border-radius:12px;background:linear-gradient(100deg,#f1efed 40%,#fbfaf9 50%,#f1efed 60%) 0 0/300% 100%;animation:shine 1.3s linear infinite}
+.sk-side,.sk-main{display:flex;flex-direction:column;gap:14px;min-width:0}
+.sk-side .sk{height:36px;flex:none}.sk-side .sk-brand{height:56px;margin-bottom:12px}
+.sk-head{height:52px}.sk-title{height:30px;width:40%}
+.sk-row{display:grid;grid-template-columns:2fr 1fr 1fr;gap:14px}.sk-row .sk{height:130px}
+.sk-row.two{grid-template-columns:2fr 1fr}.sk-row.two .sk{height:260px}
+.sk-wide{height:180px;flex:none}
+@keyframes shine{from{background-position:100% 0}to{background-position:0 0}}
+@media(max-width:760px){
+  .skeleton{display:block;padding:12px}.sk-side{margin-bottom:14px}.sk-side .sk:not(.sk-brand){display:none}.sk-side .sk-brand{margin:0}
+  .sk-row,.sk-row.two{grid-template-columns:1fr}.sk-row .sk{height:110px}.sk-row .sk:nth-child(3){display:none}
+}
+@media(prefers-reduced-motion:reduce){.sk{animation:none}}
+
+/* touch: no blue box; things press in when touched */
+*{-webkit-tap-highlight-color:transparent}
+a,button,summary,label,select,.burger,.year i{touch-action:manipulation}
+button,.btn,summary,nav a,.tabs label,.burger,.round{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.btn,button,nav a,.tabs label,.round,.menu div a,a.card,.item,summary{transition:scale .12s,background-color .2s,border-color .2s,filter .2s,opacity .5s,translate .5s}
+.btn:active,button:active,.tabs label:active,.round:active,summary:active{scale:.95;filter:brightness(.94)}
+nav a:active,.menu div a:active{scale:.98;background:var(--soft);color:var(--ink)}
+nav a.on:active{background:var(--orange);color:#fff}
+a.card:active,.item:active{scale:.985;background-color:#fff6f0}
+:focus:not(:focus-visible){outline:none}
+@media(hover:none){
+  /* a touched item should not stay looking "hovered" */
+  button:hover,.btn:hover{filter:none}
+  nav a:not(.on):not(:active):hover{background:transparent;color:var(--mute)}
+  a.card:hover{border-color:var(--line)}
+  .btn,button,nav a,.tabs label,summary{min-height:42px}
+  .btn,summary.btn{display:inline-flex;align-items:center;justify-content:center}
+  .burger{min-height:44px}
+}
